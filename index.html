@@ -165,16 +165,9 @@
     .ag-info { flex:1; min-width:180px; }
     .ag-name { font-weight:700; font-size:0.93rem; }
     .ag-meta { font-size:0.8rem; color:var(--muted); margin-top:0.15rem; }
-    #os-modal, #agenda-modal { display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:1000; padding:1rem; overflow-y:auto; align-items:flex-start; justify-content:center; }
-    #os-modal.open, #agenda-modal.open { display:flex; }
-    #agenda-modal { align-items:center; }
-    #os-modal-content { background:#fff; width:100%; max-width:820px; border-radius:12px; padding:1.5rem; box-shadow:0 20px 40px rgba(0,0,0,0.25); }
+    #agenda-modal { display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:1000; padding:1rem; overflow-y:auto; align-items:center; justify-content:center; }
+    #agenda-modal.open { display:flex; }
     .ag-modal-box { background:#fff; width:100%; max-width:520px; border-radius:14px; padding:1.35rem; box-shadow:0 20px 45px rgba(0,0,0,0.3); }
-    .print-header { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; border-bottom:2px solid #0f172a; padding-bottom:1rem; margin-bottom:1.25rem; }
-    .print-section-title { font-size:0.82rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted); font-weight:700; margin-bottom:0.4rem; }
-    .print-client-box { background:#f8fafc; border:1px solid var(--border-light); border-radius:8px; padding:0.9rem 1rem; margin-bottom:1.25rem; font-size:0.92rem; display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:0.4rem 1.2rem; }
-    .signatures { display:grid; grid-template-columns:1fr 1fr; gap:2.5rem; margin-top:3rem; padding-top:1rem; }
-    .sig-line { border-top:1px solid #334155; text-align:center; padding-top:0.4rem; font-size:0.85rem; color:#334155; }
     #toast-container { position:fixed; bottom:1.25rem; right:1.25rem; z-index:2000; display:flex; flex-direction:column; gap:0.5rem; max-width:calc(100vw - 2.5rem); }
     .toast { background:#0f172a; color:#fff; padding:0.75rem 1.1rem; border-radius:8px; font-size:0.9rem; font-weight:500; box-shadow:0 4px 12px rgba(0,0,0,0.2); animation:fadeIn 0.2s ease; }
     .toast.success { border-left:4px solid var(--success); }
@@ -182,13 +175,6 @@
     .toast.warn { border-left:4px solid var(--warning); }
     @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
     .empty-state { text-align:center; padding:2.2rem 1rem; color:var(--muted); font-size:0.95rem; }
-    @media print {
-      body { background:#fff !important; }
-      #auth-screen, #app, #toast-container, #agenda-modal, .no-print { display:none !important; }
-      #os-modal { position:static !important; display:block !important; background:transparent !important; padding:0 !important; overflow:visible !important; }
-      #os-modal-content { box-shadow:none !important; border:none !important; max-width:100% !important; padding:0 !important; margin:0 !important; }
-      .print-client-box { background:#fff !important; border:1px solid #cbd5e1 !important; }
-    }
   </style>
 </head>
 <body>
@@ -246,7 +232,7 @@
     <section id="tab-os" class="tab-section active">
       <div class="card">
         <div class="card-header">
-          <div><h2 class="card-title" id="os-form-title">Emitir Nova Ordem de Serviço</h2><span class="card-subtitle">Escolha Afiação ou Vendas de Tesouras, valores e emita sua OS</span></div>
+          <div><h2 class="card-title" id="os-form-title">Emitir Nova Ordem de Serviço</h2><span class="card-subtitle">Escolha Afiação ou Vendas de Tesouras, valores e registre sua OS</span></div>
           <button type="button" class="btn btn-outline btn-sm" onclick="resetOsForm()">Nova OS / Limpar</button>
         </div>
         <form id="os-form" onsubmit="handleSaveOs(event)">
@@ -270,7 +256,6 @@
               <div id="os-cli-resultados" class="cli-search-results"></div>
             </div>
 
-            <!-- Dados do Cliente com Endereço, Cidade e UF separados -->
             <div class="grid">
               <div class="form-group"><label for="os-cli-nome">Nome do Cliente</label><input type="text" id="os-cli-nome" placeholder="Nome completo ou empresa" oninput="verificarClienteExistenteOs()" /></div>
               <div class="form-group"><label for="os-cli-cpfcnpj">CPF / CNPJ</label><input type="text" id="os-cli-cpfcnpj" placeholder="000.000.000-00" oninput="verificarClienteExistenteOs()" /></div>
@@ -301,8 +286,7 @@
             </div>
           </div>
           <div class="btn-group" style="margin-top:1.25rem; justify-content:flex-end;">
-            <button type="submit" class="btn btn-outline">💾 Apenas Salvar OS</button>
-            <button type="button" class="btn btn-success" onclick="saveAndPrintOs()">🖨️ Salvar e Emitir / Imprimir PDF</button>
+            <button type="submit" class="btn btn-success">💾 Salvar Ordem de Serviço</button>
           </div>
         </form>
       </div>
@@ -427,7 +411,7 @@
     <!-- ================= ABA EMPRESA & BACKUP ================= -->
     <section id="tab-config" class="tab-section">
       <div class="card">
-        <div class="card-header"><div><h2 class="card-title">Dados da Sua Empresa (Para sair no cabeçalho da OS)</h2><span class="card-subtitle">Fica salvo na sua conta da nuvem para todos os aparelhos</span></div></div>
+        <div class="card-header"><div><h2 class="card-title">Dados da Sua Empresa</h2><span class="card-subtitle">Fica salvo na sua conta da nuvem para todos os aparelhos</span></div></div>
         <form onsubmit="handleSaveEmpresa(event)">
           <div class="grid">
             <div class="form-group"><label for="emp-nome">Nome da Empresa / Profissional</label><input type="text" id="emp-nome" placeholder="Ex: Afiação & Tesouras" /></div>
@@ -448,17 +432,6 @@
       </div>
     </section>
   </main>
-</div>
-
-<!-- Modal OS / PDF -->
-<div id="os-modal">
-  <div id="os-modal-content">
-    <div id="print-sheet"></div>
-    <div class="btn-group no-print" style="margin-top:2rem; justify-content:flex-end; border-top:1px solid var(--border-light); padding-top:1rem;">
-      <button type="button" class="btn btn-outline" onclick="closeOsModal()">Fechar</button>
-      <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ Imprimir / Salvar como PDF</button>
-    </div>
-  </div>
 </div>
 
 <!-- Modal Agendamento -->
@@ -636,7 +609,7 @@
     const email = document.getElementById('auth-email').value.trim();
     if (!email) { showToast('Digite seu e-mail acima primeiro.', 'error'); return; }
     try { await auth.sendPasswordResetEmail(email); showToast('E-mail de redefinição enviado!'); }
-    catch { showToast(traduzirErroAuth(err), 'error'); }
+    catch (err) { showToast(traduzirErroAuth(err), 'error'); }
   }
 
   function logout() {
@@ -949,7 +922,6 @@
     resetOsForm(); return osData;
   }
   function handleSaveOs(e) { e.preventDefault(); salvarOsInternal(); }
-  function saveAndPrintOs() { const o = salvarOsInternal(); if (o) abrirModalOsObjeto(o); }
   function resetOsForm() {
     document.getElementById('os-form').reset();
     ['os-edit-id','os-cliente-id','os-cli-busca','os-cli-cidade','os-cli-estado'].forEach(id => document.getElementById(id).value = '');
@@ -1003,7 +975,6 @@
         <td>${badgeStatus(o.status)}</td>
         <td><strong>${formatMoney(o.total)}</strong></td>
         <td style="text-align:right; white-space:nowrap;">
-          <button class="btn btn-primary btn-sm" onclick="abrirModalOs('${o.id}')">🖨️ Ver / PDF</button>
           <button class="btn btn-outline btn-sm" onclick="editOs('${o.id}')">✏️</button>
           <button class="btn ${isSemNf ? 'btn-success' : 'btn-outline'} btn-sm" onclick="toggleStatusConcluida('${o.id}')" title="${isSemNf ? 'Clique para marcar NF como emitida (Concluída)' : 'Já concluída (clique se quiser desmarcar)'}">
             ${isSemNf ? '✅ NF' : '✓'}
@@ -1261,36 +1232,7 @@
     XLSX.writeFile(wb, `relatorio_faturamento_${todayIso()}.xlsx`); showToast('Relatório exportado!');
   }
 
-  // ================= MODAL OS & EMPRESA & BACKUP =================
-  function abrirModalOs(id) { const o = ordens.find(i => i.id === id); if (o) abrirModalOsObjeto(o); }
-  function abrirModalOsObjeto(o) {
-    const empNome = empresa.nome || 'ORDEM DE SERVIÇO', empDet = [empresa.cpfCnpj, empresa.telefone, empresa.endereco].filter(Boolean).join(' • ');
-    const itensHtml = (o.itens && o.itens.length) ? o.itens.map((it, i) => `<tr><td>${i+1}</td><td>${escapeHtml(it.produto)}</td><td style="text-align:center;">${it.qtd}</td><td style="text-align:right;">${formatMoney(it.valorUnit)}</td><td style="text-align:right;"><strong>${formatMoney(it.qtd*it.valorUnit)}</strong></td></tr>`).join('') : `<tr><td colspan="5" style="text-align:center;color:#64748b;">Nenhum item</td></tr>`;
-    const endCompleto = [o.cliente?.endereco, o.cliente?.cidade, o.cliente?.estado].filter(Boolean).join(' • ');
-    document.getElementById('print-sheet').innerHTML = `
-      <div class="print-header"><div><h1 style="font-size:1.35rem;margin-bottom:0.2rem;">${escapeHtml(empNome)}</h1>${empDet?`<div style="font-size:0.85rem;color:#475569;">${escapeHtml(empDet)}</div>`:''}</div><div style="text-align:right;"><div style="font-size:1.15rem;font-weight:800;">${escapeHtml(o.numero)}</div><div style="font-size:0.88rem;color:#475569;">Data: ${formatDateBr(o.data)}</div><div style="margin-top:0.25rem;">${badgeStatus(o.status)}</div></div></div>
-      <div class="print-section-title">Dados do Cliente</div>
-      <div class="print-client-box">
-        <div><strong>Cliente:</strong> ${escapeHtml(o.cliente?.nome)||'—'}</div>
-        <div><strong>CPF/CNPJ:</strong> ${escapeHtml(o.cliente?.cpfCnpj)||'—'}</div>
-        <div><strong>Telefone:</strong> ${escapeHtml(o.cliente?.telefone)||'—'}</div>
-        <div><strong>Endereço:</strong> ${escapeHtml(o.cliente?.endereco)||'—'}</div>
-        <div><strong>Cidade/UF:</strong> ${escapeHtml([o.cliente?.cidade, o.cliente?.estado].filter(Boolean).join(' - '))||'—'}</div>
-      </div>
-      <div class="print-section-title">Serviços / Vendas</div>
-      <div class="table-wrapper" style="margin-bottom:1.25rem;"><table><thead><tr><th style="width:45px;">#</th><th>Descrição</th><th style="width:70px;text-align:center;">Qtd</th><th style="width:115px;text-align:right;">Valor Unit.</th><th style="width:120px;text-align:right;">Subtotal</th></tr></thead><tbody>${itensHtml}</tbody></table></div>
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1.5rem;flex-wrap:wrap;">
-        <div style="flex:1;min-width:240px;">${o.observacoes?`<div class="print-section-title">Observações</div><div style="font-size:0.9rem;white-space:pre-wrap;border:1px solid #e2e8f0;padding:0.75rem;border-radius:8px;">${escapeHtml(o.observacoes)}</div>`:''}</div>
-        <div style="min-width:220px;text-align:right;background:#f8fafc;padding:0.9rem 1.1rem;border-radius:8px;border:1px solid #e2e8f0;">
-          <div style="font-size:0.9rem;color:#475569;">Subtotal: ${formatMoney(o.subtotal)}</div>
-          ${o.desconto>0?`<div style="font-size:0.9rem;color:#dc2626;">Desconto: - ${formatMoney(o.desconto)}</div>`:''}
-          <div style="font-size:1.25rem;font-weight:800;color:#0f172a;margin-top:0.35rem;border-top:1px solid #cbd5e1;padding-top:0.35rem;">Total: ${formatMoney(o.total)}</div>
-        </div>
-      </div>
-      <div class="signatures"><div class="sig-line">Assinatura do Responsável</div><div class="sig-line">Assinatura do Cliente</div></div>`;
-    document.getElementById('os-modal').classList.add('open');
-  }
-  function closeOsModal() { document.getElementById('os-modal').classList.remove('open'); }
+  // ================= EMPRESA & BACKUP =================
   function loadEmpresaForm() { document.getElementById('emp-nome').value=empresa.nome||''; document.getElementById('emp-cpfcnpj').value=empresa.cpfCnpj||''; document.getElementById('emp-telefone').value=empresa.telefone||''; document.getElementById('emp-endereco').value=empresa.endereco||''; }
   function handleSaveEmpresa(e) {
     e.preventDefault(); if (!currentUser) return;
@@ -1326,7 +1268,7 @@
       if (cL.length) await salvarEmLotesFirestore('clientes', cL.map((c,i)=>({...c, id:c.id||uid()+i, criadoEm:Date.now()+i})));
       if (oL.length) await salvarEmLotesFirestore('ordens', oL.map((o,i)=>({...o, id:o.id||uid()+i, criadoEm:Date.now()+i})));
       if (Object.keys(eL).length) { const p = userRef().collection('config').doc('empresa').set(eL); if (navigator.onLine) await p; }
-      showToast(`Sucesso! ${cL.length} cliente(s) e ${osLocais.length} OS enviados.`);
+      showToast(`Sucesso! ${cL.length} cliente(s) e ${oL.length} OS enviados.`);
     } catch { showToast('Erro ao migrar.', 'error'); }
   }
 
