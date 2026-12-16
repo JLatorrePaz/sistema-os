@@ -108,6 +108,8 @@
     td { padding:0.7rem 0.85rem; border-bottom:1px solid var(--border-light); vertical-align:middle; }
     tr:last-child td { border-bottom:none; }
     tbody tr:hover { background:#f8fafc; }
+
+    /* Itens da OS no celular */
     .os-items-table input, .os-items-table select { padding:0.5rem 0.55rem; }
     .item-col-qtd input { text-align:center; min-width:72px; -moz-appearance:textfield; }
     .item-col-qtd input::-webkit-outer-spin-button, .item-col-qtd input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
@@ -125,6 +127,7 @@
       .item-col-sub .mobile-field-label { margin-bottom:0; }
       .mobile-only-txt { display:inline; }
     }
+
     .os-totals-box { margin-top:1rem; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:1rem; background:#f8fafc; padding:1rem 1.15rem; border-radius:10px; border:1px solid var(--border-light); }
     .total-display { text-align:right; }
     .total-display .label { font-size:0.85rem; color:var(--muted); font-weight:600; }
@@ -136,6 +139,7 @@
     .badge-cancelado { background:#fee2e2; color:#991b1b; }
     .toolbar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.75rem; margin-bottom:1rem; }
     .search-box { flex:1; min-width:220px; max-width:420px; }
+
     /* Calendário & Agenda */
     .cal-header { display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.85rem; flex-wrap:wrap; }
     .cal-month-title { font-size:1.08rem; font-weight:800; text-transform:capitalize; }
@@ -311,7 +315,7 @@
           </select>
         </div>
         <div class="table-wrapper">
-          <table><thead><tr><th>Nº OS</th><th>Data</th><th>Cliente</th><th>Serviço / Venda</th><th>Status</th><th>Total</th><th style="text-align:right;">Ações</th></tr></thead><tbody id="os-list-tbody"></tbody></table>
+          <table><thead><tr><th>Nº OS</th><th>Data</th><th>Cliente (Toque no CPF p/ Copiar)</th><th>Serviço / Venda</th><th>Status</th><th>Total</th><th style="text-align:right;">Ações Rápidas</th></tr></thead><tbody id="os-list-tbody"></tbody></table>
         </div>
       </div>
     </section>
@@ -544,6 +548,23 @@
   let agMesAtual = new Date().getMonth(), agAnoAtual = new Date().getFullYear(), agDiaSel = toIsoDate(new Date());
   const chartInstances = { diario: null, semanal: null, mensal: null, anual: null, status: null };
 
+  function copiarTexto(txt) {
+    if (!txt) return;
+    navigator.clipboard.writeText(txt).then(() => {
+      showToast(`Copiado: ${txt}`);
+    }).catch(() => {
+      showToast(`CPF/CNPJ: ${txt}`);
+    });
+  }
+
+  function toggleStatusConcluida(id) {
+    const o = ordens.find(i => i.id === id);
+    if (!o) return;
+    const novoStatus = o.status === 'Concluída' ? 'Concluída - NF não emitida' : 'Concluída';
+    userRef().collection('ordens').doc(id).set({ ...o, status: novoStatus }).catch(() => showToast('Erro ao atualizar.', 'error'));
+    showToast(novoStatus === 'Concluída' ? `Ordem ${o.numero} marcada como Concluída (NF emitida)!` : `Ordem ${o.numero} marcada como NF pendente.`, 'success');
+  }
+
   function atualizarPillStatus() {
     const pill = document.getElementById('cloud-status-pill'); if (!pill) return;
     const temPend = pendingClientes || pendingOrdens || pendingAgenda;
@@ -611,7 +632,7 @@
     const email = document.getElementById('auth-email').value.trim();
     if (!email) { showToast('Digite seu e-mail acima primeiro.', 'error'); return; }
     try { await auth.sendPasswordResetEmail(email); showToast('E-mail de redefinição enviado!'); }
-    catch (err) { showToast(traduzirErroAuth(err), 'error'); }
+    catch { showToast(traduzirErroAuth(err), 'error'); }
   }
 
   function logout() {
@@ -726,7 +747,7 @@
     tbody.innerHTML = filtrados.map(c => `<tr><td><strong>${escapeHtml(c.nome) || '<span style="color:#94a3b8">(Sem nome)</span>'}</strong></td><td>${escapeHtml(c.cpfCnpj)||'—'}</td><td>${escapeHtml(c.telefone)||'—'}</td><td>${escapeHtml(c.endereco)||'—'}</td><td>${escapeHtml(c.cidade)||'—'}</td><td>${escapeHtml(c.estado)||'—'}</td><td style="text-align:right; white-space:nowrap;"><button class="btn btn-outline btn-sm" onclick="editCliente('${c.id}')">✏️ Editar</button> <button class="btn btn-danger btn-sm" onclick="deleteCliente('${c.id}')">🗑️</button></td></tr>`).join('');
   }
 
-  // ================= BUSCA INTELIGENTE CLIENTE (OS & AGENDA) =================
+  // ================= BUSCA INTELIGENTE CLIENTE =================
   function filtrarClientesRapido(qRaw) {
     const qNorm = normText(qRaw), qDigits = onlyDigits(qRaw);
     return clientes.filter(c => (qNorm && normText(c.nome).includes(qNorm)) || (qDigits.length >= 2 && onlyDigits(c.cpfCnpj).includes(qDigits)) || (qNorm.length >= 2 && normText(c.cpfCnpj).includes(qNorm))).slice(0, 12);
@@ -939,7 +960,31 @@
     const filtradas = ordens.filter(o => (!sf || o.status === sf) && (!search || normText([o.numero, o.cliente?.nome, o.cliente?.cpfCnpj, (o.itens||[]).map(i=>i.produto).join(' ')].join(' ')).includes(search)));
     document.getElementById('os-count-label').textContent = `${ordens.length} ordem(ns) registrada(s)`;
     if (!filtradas.length) { tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Nenhuma Ordem de Serviço encontrada.</td></tr>`; return; }
-    tbody.innerHTML = filtradas.map(o => `<tr><td><strong>${escapeHtml(o.numero)}</strong></td><td>${formatDateBr(o.data)}</td><td>${escapeHtml(o.cliente?.nome)||'<span style="color:#94a3b8">(Não informado)</span>'}</td><td style="max-width:260px;">${(o.itens&&o.itens.length)?o.itens.map(i=>`${i.qtd}x ${escapeHtml(i.produto)}`).join(', '):'—'}</td><td>${badgeStatus(o.status)}</td><td><strong>${formatMoney(o.total)}</strong></td><td style="text-align:right; white-space:nowrap;"><button class="btn btn-primary btn-sm" onclick="abrirModalOs('${o.id}')">🖨️ Ver / PDF</button> <button class="btn btn-outline btn-sm" onclick="editOs('${o.id}')">✏️</button> <button class="btn btn-danger btn-sm" onclick="deleteOs('${o.id}')">🗑️</button></td></tr>`).join('');
+    tbody.innerHTML = filtradas.map(o => {
+      const isSemNf = o.status === 'Concluída - NF não emitida';
+      const cpfHtml = o.cliente?.cpfCnpj
+        ? `<div style="font-size:0.78rem; color:var(--muted); cursor:pointer; margin-top:2px;" onclick="copiarTexto('${escapeHtml(o.cliente.cpfCnpj)}')" title="Toque para copiar CPF/CNPJ">📋 ${escapeHtml(o.cliente.cpfCnpj)}</div>`
+        : '';
+      return `<tr>
+        <td><strong>${escapeHtml(o.numero)}</strong></td>
+        <td>${formatDateBr(o.data)}</td>
+        <td>
+          <div>${escapeHtml(o.cliente?.nome) || '<span style="color:#94a3b8">(Não informado)</span>'}</div>
+          ${cpfHtml}
+        </td>
+        <td style="max-width:260px;">${(o.itens&&o.itens.length)?o.itens.map(i=>`${i.qtd}x ${escapeHtml(i.produto)}`).join(', '):'—'}</td>
+        <td>${badgeStatus(o.status)}</td>
+        <td><strong>${formatMoney(o.total)}</strong></td>
+        <td style="text-align:right; white-space:nowrap;">
+          <button class="btn btn-primary btn-sm" onclick="abrirModalOs('${o.id}')">🖨️ Ver / PDF</button>
+          <button class="btn btn-outline btn-sm" onclick="editOs('${o.id}')">✏️</button>
+          <button class="btn ${isSemNf ? 'btn-success' : 'btn-outline'} btn-sm" onclick="toggleStatusConcluida('${o.id}')" title="${isSemNf ? 'Clique para marcar NF como emitida (Concluída)' : 'Já concluída (clique se quiser desmarcar)'}">
+            ${isSemNf ? '✅ NF' : '✓'}
+          </button>
+          <button class="btn btn-danger btn-sm" onclick="deleteOs('${o.id}')">🗑️</button>
+        </td>
+      </tr>`;
+    }).join('');
   }
   function exportarOsExcel() {
     if (!checkXlsxLoaded() || !ordens.length) return;
@@ -1233,7 +1278,7 @@
         if (Array.isArray(d.ordens) && d.ordens.length) await salvarEmLotesFirestore('ordens', d.ordens.map((o,i)=>({...o, id:o.id||uid()+i})));
         if (Array.isArray(d.agenda) && d.agenda.length) await salvarEmLotesFirestore('agenda', d.agenda.map((a,i)=>({...a, id:a.id||uid()+i})));
         if (d.empresa && Object.keys(d.empresa).length) { const p = userRef().collection('config').doc('empresa').set(d.empresa); if (navigator.onLine) await p; }
-        showToast('Backup enviado para a nuvem!');
+        showToast(navigator.onLine ? 'Backup enviado para a nuvem!' : 'Backup carregado no aparelho!', navigator.onLine ? 'success' : 'warn');
       } catch { showToast('Erro ao restaurar backup.', 'error'); }
       event.target.value = '';
     };
@@ -1247,7 +1292,7 @@
       if (cL.length) await salvarEmLotesFirestore('clientes', cL.map((c,i)=>({...c, id:c.id||uid()+i, criadoEm:Date.now()+i})));
       if (oL.length) await salvarEmLotesFirestore('ordens', oL.map((o,i)=>({...o, id:o.id||uid()+i, criadoEm:Date.now()+i})));
       if (Object.keys(eL).length) { const p = userRef().collection('config').doc('empresa').set(eL); if (navigator.onLine) await p; }
-      showToast(`Sucesso! ${cL.length} cliente(s) e ${oL.length} OS enviados.`);
+      showToast(`Sucesso! ${cL.length} cliente(s) e ${osLocais.length} OS enviados.`);
     } catch { showToast('Erro ao migrar.', 'error'); }
   }
 
