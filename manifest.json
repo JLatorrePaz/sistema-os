@@ -1,0 +1,19 @@
+{
+  "name": "Sistema OS - Afiação e Vendas",
+  "short_name": "Sistema OS",
+  "description": "Gestão de clientes, ordens de serviço e relatórios de faturamento",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
