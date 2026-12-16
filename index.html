@@ -269,11 +269,15 @@
               </div>
               <div id="os-cli-resultados" class="cli-search-results"></div>
             </div>
+
+            <!-- Dados do Cliente com Endereço, Cidade e UF separados -->
             <div class="grid">
               <div class="form-group"><label for="os-cli-nome">Nome do Cliente</label><input type="text" id="os-cli-nome" placeholder="Nome completo ou empresa" oninput="verificarClienteExistenteOs()" /></div>
               <div class="form-group"><label for="os-cli-cpfcnpj">CPF / CNPJ</label><input type="text" id="os-cli-cpfcnpj" placeholder="000.000.000-00" oninput="verificarClienteExistenteOs()" /></div>
               <div class="form-group"><label for="os-cli-telefone">Telefone</label><input type="text" id="os-cli-telefone" placeholder="(00) 00000-0000" /></div>
-              <div class="form-group"><label for="os-cli-endereco">Endereço / Cidade / UF</label><input type="text" id="os-cli-endereco" placeholder="Rua, nº, cidade - UF" /></div>
+              <div class="form-group"><label for="os-cli-endereco">Endereço</label><input type="text" id="os-cli-endereco" placeholder="Rua, número, bairro" /></div>
+              <div class="form-group"><label for="os-cli-cidade">Cidade</label><input type="text" id="os-cli-cidade" placeholder="Ex: Caxias do Sul" /></div>
+              <div class="form-group" style="max-width:140px;"><label for="os-cli-estado">Estado (UF)</label><input type="text" id="os-cli-estado" placeholder="Ex: RS" maxlength="2" /></div>
             </div>
             <div id="os-cli-status-box" class="cli-status-banner"></div>
           </div>
@@ -705,7 +709,7 @@
     const dados = {
       id, nome: document.getElementById('cli-nome').value.trim(), cpfCnpj: document.getElementById('cli-cpfcnpj').value.trim(),
       telefone: document.getElementById('cli-telefone').value.trim(), endereco: document.getElementById('cli-endereco').value.trim(),
-      cidade: document.getElementById('cli-cidade').value.trim(), estado: document.getElementById('cli-estado').value.trim(),
+      cidade: document.getElementById('cli-cidade').value.trim(), estado: document.getElementById('cli-estado').value.trim().toUpperCase(),
       criadoEm: existente?.criadoEm || Date.now()
     };
     userRef().collection('clientes').doc(id).set(dados).catch(() => showToast('Erro ao sincronizar cliente.', 'error'));
@@ -759,7 +763,7 @@
     const enc = filtrarClientesRapido(qRaw);
     box.innerHTML = !enc.length
       ? `<div class="cli-result-item" onclick="usarBuscaComoNovoCliente()"><span class="cli-result-name" style="color:#9a3412;">🆕 Nenhum cliente encontrado para "${escapeHtml(qRaw)}"</span><span class="cli-result-meta">Toque aqui para preencher como novo cliente</span></div>`
-      : enc.map(c => `<div class="cli-result-item" onclick="aplicarClienteNaOs('${c.id}')"><span class="cli-result-name">${escapeHtml(c.nome)||'(Sem nome)'}</span><span class="cli-result-meta">${escapeHtml([c.cpfCnpj,c.telefone,c.cidade].filter(Boolean).join(' • ')||'Sem dados')}</span></div>`).join('');
+      : enc.map(c => `<div class="cli-result-item" onclick="aplicarClienteNaOs('${c.id}')"><span class="cli-result-name">${escapeHtml(c.nome)||'(Sem nome)'}</span><span class="cli-result-meta">${escapeHtml([c.cpfCnpj,c.telefone,c.cidade,c.estado].filter(Boolean).join(' • ')||'Sem dados')}</span></div>`).join('');
     box.classList.add('open');
   }
 
@@ -773,15 +777,20 @@
 
   function aplicarClienteNaOs(id) {
     const c = clientes.find(i => i.id === id); if (!c) return;
-    document.getElementById('os-cliente-id').value = c.id; document.getElementById('os-cli-nome').value = c.nome || '';
-    document.getElementById('os-cli-cpfcnpj').value = c.cpfCnpj || ''; document.getElementById('os-cli-telefone').value = c.telefone || '';
-    document.getElementById('os-cli-endereco').value = [c.endereco, c.cidade, c.estado].filter(Boolean).join(', ');
-    document.getElementById('os-cli-busca').value = ''; document.getElementById('os-cli-resultados').classList.remove('open');
+    document.getElementById('os-cliente-id').value = c.id;
+    document.getElementById('os-cli-nome').value = c.nome || '';
+    document.getElementById('os-cli-cpfcnpj').value = c.cpfCnpj || '';
+    document.getElementById('os-cli-telefone').value = c.telefone || '';
+    document.getElementById('os-cli-endereco').value = c.endereco || '';
+    document.getElementById('os-cli-cidade').value = c.cidade || '';
+    document.getElementById('os-cli-estado').value = c.estado || '';
+    document.getElementById('os-cli-busca').value = '';
+    document.getElementById('os-cli-resultados').classList.remove('open');
     verificarClienteExistenteOs();
   }
 
   function limparClienteDaOs() {
-    ['os-cliente-id','os-cli-busca','os-cli-nome','os-cli-cpfcnpj','os-cli-telefone','os-cli-endereco'].forEach(id => document.getElementById(id).value = '');
+    ['os-cliente-id','os-cli-busca','os-cli-nome','os-cli-cpfcnpj','os-cli-telefone','os-cli-endereco','os-cli-cidade','os-cli-estado'].forEach(id => document.getElementById(id).value = '');
     document.getElementById('os-cli-resultados').classList.remove('open'); verificarClienteExistenteOs();
   }
 
@@ -796,11 +805,13 @@
     const box = document.getElementById('os-cli-status-box');
     const nome = document.getElementById('os-cli-nome').value.trim(), cpf = document.getElementById('os-cli-cpfcnpj').value.trim();
     const tel = document.getElementById('os-cli-telefone').value.trim(), end = document.getElementById('os-cli-endereco').value.trim();
+    const cid = document.getElementById('os-cli-cidade').value.trim(), est = document.getElementById('os-cli-estado').value.trim();
+
     if (!nome && onlyDigits(cpf).length < 5) { document.getElementById('os-cliente-id').value = ''; box.className = 'cli-status-banner'; box.innerHTML = ''; return; }
     const match = encontrarClienteCorrespondente(nome, cpf);
     if (match) {
       document.getElementById('os-cliente-id').value = match.id;
-      const falta = (!nome && match.nome) || (!cpf && match.cpfCnpj) || (!tel && match.telefone) || (!end && match.endereco);
+      const falta = (!nome && match.nome) || (!cpf && match.cpfCnpj) || (!tel && match.telefone) || (!end && match.endereco) || (!cid && match.cidade) || (!est && match.estado);
       box.className = 'cli-status-banner found';
       box.innerHTML = `<div>✅ <strong>Cliente já cadastrado:</strong> ${escapeHtml(match.nome || match.cpfCnpj)} ${match.cpfCnpj ? `(${escapeHtml(match.cpfCnpj)})` : ''}</div>${falta ? `<button type="button" class="btn btn-success btn-sm" onclick="aplicarClienteNaOs('${match.id}')">⚡ Puxar dados</button>` : ''}`;
     } else {
@@ -814,11 +825,16 @@
     if (!currentUser) return null;
     const nome = document.getElementById('os-cli-nome').value.trim(), cpfCnpj = document.getElementById('os-cli-cpfcnpj').value.trim();
     const telefone = document.getElementById('os-cli-telefone').value.trim(), endereco = document.getElementById('os-cli-endereco').value.trim();
-    if (!nome && !cpfCnpj && !telefone && !endereco) { if (!silencioso) showToast('Preencha algum dado antes de salvar.', 'error'); return null; }
+    const cidade = document.getElementById('os-cli-cidade').value.trim(), estado = document.getElementById('os-cli-estado').value.trim().toUpperCase();
+
+    if (!nome && !cpfCnpj && !telefone && !endereco && !cidade && !estado) {
+      if (!silencioso) showToast('Preencha algum dado antes de salvar.', 'error');
+      return null;
+    }
     const id = uid();
-    userRef().collection('clientes').doc(id).set({ id, nome, cpfCnpj, telefone, endereco, cidade:'', estado:'', criadoEm:Date.now() }).catch(() => {});
+    userRef().collection('clientes').doc(id).set({ id, nome, cpfCnpj, telefone, endereco, cidade, estado, criadoEm:Date.now() }).catch(() => {});
     document.getElementById('os-cliente-id').value = id;
-    if (!silencioso) showToast(navigator.onLine ? 'Cliente salvo!' : 'Salvo no aparelho!', navigator.onLine ? 'success' : 'warn');
+    if (!silencioso) showToast(navigator.onLine ? 'Cliente salvo no cadastro!' : 'Salvo no aparelho!', navigator.onLine ? 'success' : 'warn');
     return id;
   }
 
@@ -912,7 +928,14 @@
       id: editId || uid(), numero: document.getElementById('os-numero').value.trim() || proximoNumeroOs(),
       data: document.getElementById('os-data').value || todayIso(), status: document.getElementById('os-status').value,
       clienteId: document.getElementById('os-cliente-id').value,
-      cliente: { nome:document.getElementById('os-cli-nome').value.trim(), cpfCnpj:document.getElementById('os-cli-cpfcnpj').value.trim(), telefone:document.getElementById('os-cli-telefone').value.trim(), endereco:document.getElementById('os-cli-endereco').value.trim() },
+      cliente: {
+        nome: document.getElementById('os-cli-nome').value.trim(),
+        cpfCnpj: document.getElementById('os-cli-cpfcnpj').value.trim(),
+        telefone: document.getElementById('os-cli-telefone').value.trim(),
+        endereco: document.getElementById('os-cli-endereco').value.trim(),
+        cidade: document.getElementById('os-cli-cidade').value.trim(),
+        estado: document.getElementById('os-cli-estado').value.trim().toUpperCase()
+      },
       itens: osItens.map(i => ({ produto:i.produto||OPCOES_SERVICO[0], qtd:Number(i.qtd)||1, valorUnit:parseMoney(i.valorUnit) })),
       subtotal, desconto, total, observacoes: document.getElementById('os-obs').value.trim(), criadoEm: ex?.criadoEm || Date.now()
     };
@@ -928,7 +951,8 @@
   function handleSaveOs(e) { e.preventDefault(); salvarOsInternal(); }
   function saveAndPrintOs() { const o = salvarOsInternal(); if (o) abrirModalOsObjeto(o); }
   function resetOsForm() {
-    document.getElementById('os-form').reset(); ['os-edit-id','os-cliente-id','os-cli-busca'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('os-form').reset();
+    ['os-edit-id','os-cliente-id','os-cli-busca','os-cli-cidade','os-cli-estado'].forEach(id => document.getElementById(id).value = '');
     document.getElementById('os-cli-resultados').classList.remove('open'); document.getElementById('os-numero').value = proximoNumeroOs();
     document.getElementById('os-data').value = todayIso(); document.getElementById('os-status').value = 'Concluída - NF não emitida';
     document.getElementById('os-desconto').value = '0,00'; document.getElementById('os-form-title').textContent = 'Emitir Nova Ordem de Serviço';
@@ -940,7 +964,10 @@
     document.getElementById('os-data').value = o.data || todayIso(); document.getElementById('os-status').value = OPCOES_STATUS.includes(o.status) ? o.status : 'Concluída - NF não emitida';
     document.getElementById('os-cliente-id').value = o.clienteId || ''; document.getElementById('os-cli-busca').value = '';
     document.getElementById('os-cli-nome').value = o.cliente?.nome || ''; document.getElementById('os-cli-cpfcnpj').value = o.cliente?.cpfCnpj || '';
-    document.getElementById('os-cli-telefone').value = o.cliente?.telefone || ''; document.getElementById('os-cli-endereco').value = o.cliente?.endereco || '';
+    document.getElementById('os-cli-telefone').value = o.cliente?.telefone || '';
+    document.getElementById('os-cli-endereco').value = o.cliente?.endereco || '';
+    document.getElementById('os-cli-cidade').value = o.cliente?.cidade || '';
+    document.getElementById('os-cli-estado').value = o.cliente?.estado || '';
     document.getElementById('os-desconto').value = (o.desconto || 0).toFixed(2).replace('.', ','); document.getElementById('os-obs').value = o.observacoes || '';
     osItens = (o.itens && o.itens.length) ? o.itens.map(i => ({ id:uid(), produto:i.produto||OPCOES_SERVICO[0], qtd:i.qtd, valorUnit:Number(i.valorUnit||0).toFixed(2).replace('.', ',') })) : [{ id:uid(), produto:OPCOES_SERVICO[0], qtd:1, valorUnit:'' }];
     document.getElementById('os-form-title').textContent = `Editando ${o.numero}`;
@@ -988,7 +1015,7 @@
   }
   function exportarOsExcel() {
     if (!checkXlsxLoaded() || !ordens.length) return;
-    const ws = XLSX.utils.json_to_sheet(ordens.map(o => ({ 'Nº OS':o.numero, 'Data':formatDateBr(o.data), 'Status':o.status, 'Cliente':o.cliente?.nome||'', 'CPF/CNPJ':o.cliente?.cpfCnpj||'', 'Telefone':o.cliente?.telefone||'', 'Serviço / Venda':(o.itens||[]).map(i=>`${i.qtd}x ${i.produto} (${formatMoney(i.valorUnit)})`).join(' | '), 'Subtotal':o.subtotal||0, 'Desconto':o.desconto||0, 'Total':o.total||0, 'Observações':o.observacoes||'' })));
+    const ws = XLSX.utils.json_to_sheet(ordens.map(o => ({ 'Nº OS':o.numero, 'Data':formatDateBr(o.data), 'Status':o.status, 'Cliente':o.cliente?.nome||'', 'CPF/CNPJ':o.cliente?.cpfCnpj||'', 'Telefone':o.cliente?.telefone||'', 'Endereço':o.cliente?.endereco||'', 'Cidade':o.cliente?.cidade||'', 'Estado':o.cliente?.estado||'', 'Serviço / Venda':(o.itens||[]).map(i=>`${i.qtd}x ${i.produto} (${formatMoney(i.valorUnit)})`).join(' | '), 'Subtotal':o.subtotal||0, 'Desconto':o.desconto||0, 'Total':o.total||0, 'Observações':o.observacoes||'' })));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Ordens de Serviço'); XLSX.writeFile(wb, `ordens_servico_${todayIso()}.xlsx`); showToast('Exportado!');
   }
 
@@ -1086,7 +1113,7 @@
     const enc = filtrarClientesRapido(qRaw);
     box.innerHTML = !enc.length
       ? `<div class="cli-result-item" onclick="document.getElementById('ag-cli-nome').value='${escapeHtml(qRaw)}'; document.getElementById('ag-cli-resultados').classList.remove('open');"><span class="cli-result-name" style="color:#9a3412;">🆕 Usar "${escapeHtml(qRaw)}"</span><span class="cli-result-meta">Não encontrado no cadastro</span></div>`
-      : enc.map(c => `<div class="cli-result-item" onclick="selecionarClienteAgenda('${c.id}')"><span class="cli-result-name">${escapeHtml(c.nome)||'(Sem nome)'}</span><span class="cli-result-meta">${escapeHtml([c.cpfCnpj,c.telefone,c.cidade].filter(Boolean).join(' • '))}</span></div>`).join('');
+      : enc.map(c => `<div class="cli-result-item" onclick="selecionarClienteAgenda('${c.id}')"><span class="cli-result-name">${escapeHtml(c.nome)||'(Sem nome)'}</span><span class="cli-result-meta">${escapeHtml([c.cpfCnpj,c.telefone,c.cidade,c.estado].filter(Boolean).join(' • '))}</span></div>`).join('');
     box.classList.add('open');
   }
 
@@ -1239,10 +1266,17 @@
   function abrirModalOsObjeto(o) {
     const empNome = empresa.nome || 'ORDEM DE SERVIÇO', empDet = [empresa.cpfCnpj, empresa.telefone, empresa.endereco].filter(Boolean).join(' • ');
     const itensHtml = (o.itens && o.itens.length) ? o.itens.map((it, i) => `<tr><td>${i+1}</td><td>${escapeHtml(it.produto)}</td><td style="text-align:center;">${it.qtd}</td><td style="text-align:right;">${formatMoney(it.valorUnit)}</td><td style="text-align:right;"><strong>${formatMoney(it.qtd*it.valorUnit)}</strong></td></tr>`).join('') : `<tr><td colspan="5" style="text-align:center;color:#64748b;">Nenhum item</td></tr>`;
+    const endCompleto = [o.cliente?.endereco, o.cliente?.cidade, o.cliente?.estado].filter(Boolean).join(' • ');
     document.getElementById('print-sheet').innerHTML = `
       <div class="print-header"><div><h1 style="font-size:1.35rem;margin-bottom:0.2rem;">${escapeHtml(empNome)}</h1>${empDet?`<div style="font-size:0.85rem;color:#475569;">${escapeHtml(empDet)}</div>`:''}</div><div style="text-align:right;"><div style="font-size:1.15rem;font-weight:800;">${escapeHtml(o.numero)}</div><div style="font-size:0.88rem;color:#475569;">Data: ${formatDateBr(o.data)}</div><div style="margin-top:0.25rem;">${badgeStatus(o.status)}</div></div></div>
       <div class="print-section-title">Dados do Cliente</div>
-      <div class="print-client-box"><div><strong>Cliente:</strong> ${escapeHtml(o.cliente?.nome)||'—'}</div><div><strong>CPF/CNPJ:</strong> ${escapeHtml(o.cliente?.cpfCnpj)||'—'}</div><div><strong>Telefone:</strong> ${escapeHtml(o.cliente?.telefone)||'—'}</div><div><strong>Endereço:</strong> ${escapeHtml(o.cliente?.endereco)||'—'}</div></div>
+      <div class="print-client-box">
+        <div><strong>Cliente:</strong> ${escapeHtml(o.cliente?.nome)||'—'}</div>
+        <div><strong>CPF/CNPJ:</strong> ${escapeHtml(o.cliente?.cpfCnpj)||'—'}</div>
+        <div><strong>Telefone:</strong> ${escapeHtml(o.cliente?.telefone)||'—'}</div>
+        <div><strong>Endereço:</strong> ${escapeHtml(o.cliente?.endereco)||'—'}</div>
+        <div><strong>Cidade/UF:</strong> ${escapeHtml([o.cliente?.cidade, o.cliente?.estado].filter(Boolean).join(' - '))||'—'}</div>
+      </div>
       <div class="print-section-title">Serviços / Vendas</div>
       <div class="table-wrapper" style="margin-bottom:1.25rem;"><table><thead><tr><th style="width:45px;">#</th><th>Descrição</th><th style="width:70px;text-align:center;">Qtd</th><th style="width:115px;text-align:right;">Valor Unit.</th><th style="width:120px;text-align:right;">Subtotal</th></tr></thead><tbody>${itensHtml}</tbody></table></div>
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1.5rem;flex-wrap:wrap;">
