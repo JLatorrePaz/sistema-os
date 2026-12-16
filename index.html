@@ -376,7 +376,7 @@
     <section id="tab-relatorios" class="tab-section">
       <div class="card">
         <div class="card-header" style="margin-bottom:1rem;">
-          <div><h2 class="card-title">Relatórios de Faturamento</h2><span class="card-subtitle">Escolha a visualização desejada abaixo</span></div>
+          <div><h2 class="card-title">Relatórios de Faturamento</h2><span class="card-subtitle">Escolha a visualização ou pesquise um dia específico</span></div>
           <button type="button" class="btn btn-success btn-sm" onclick="exportarRelatorioExcel()">📊 Exportar Relatório Excel</button>
         </div>
         <div class="rel-mode-tabs">
@@ -385,19 +385,63 @@
           <button type="button" class="rel-mode-btn" id="rel-btn-anual" onclick="setRelModo('anual')">📊 Comparativo Anual</button>
         </div>
         <div class="grid">
-          <div class="form-group"><label for="rel-status-filtro">Considerar Ordens com Status</label><select id="rel-status-filtro" onchange="renderRelatorios()"><option value="todas">Todas (Concluída + NF não emitida)</option><option value="concluidas">Apenas Concluída</option><option value="sem_nf">Apenas Concluída - NF não emitida</option></select></div>
-          <div class="form-group" id="rel-mes-group"><label for="rel-mes">Mês de Referência</label><select id="rel-mes" onchange="renderRelatorios()"><option value="01">Janeiro</option><option value="02">Fevereiro</option><option value="03">Março</option><option value="04">Abril</option><option value="05">Maio</option><option value="06">Junho</option><option value="07">Julho</option><option value="08">Agosto</option><option value="09">Setembro</option><option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option></select></div>
-          <div class="form-group" id="rel-ano-group"><label for="rel-ano">Ano de Referência</label><select id="rel-ano" onchange="renderRelatorios()"></select></div>
+          <div class="form-group">
+            <label for="rel-status-filtro">Considerar Ordens com Status</label>
+            <select id="rel-status-filtro" onchange="renderRelatorios()">
+              <option value="todas">Todas (Concluída + NF não emitida)</option>
+              <option value="concluidas">Apenas Concluída</option>
+              <option value="sem_nf">Apenas Concluída - NF não emitida</option>
+            </select>
+          </div>
+          <div class="form-group" id="rel-dia-group">
+            <label for="rel-dia">Dia da Pesquisa (Opcional)</label>
+            <div style="display:flex; gap:0.4rem; align-items:center;">
+              <input type="date" id="rel-dia" style="flex:1; min-width:0;" onchange="onRelDiaChange()" />
+              <button type="button" id="rel-dia-limpar" class="btn btn-outline btn-sm" style="display:none; white-space:nowrap;" onclick="limparRelDia()">✕ Limpar</button>
+            </div>
+            <div style="display:flex; gap:0.35rem; margin-top:0.2rem;">
+              <button type="button" class="btn btn-outline btn-sm" style="padding:0.22rem 0.65rem; font-size:0.78rem;" onclick="selecionarRelDiaRapido(0)">Hoje</button>
+              <button type="button" class="btn btn-outline btn-sm" style="padding:0.22rem 0.65rem; font-size:0.78rem;" onclick="selecionarRelDiaRapido(-1)">Ontem</button>
+            </div>
+          </div>
+          <div class="form-group" id="rel-mes-group">
+            <label for="rel-mes">Mês de Referência</label>
+            <select id="rel-mes" onchange="onRelMesAnoChange()">
+              <option value="01">Janeiro</option><option value="02">Fevereiro</option><option value="03">Março</option><option value="04">Abril</option><option value="05">Maio</option><option value="06">Junho</option><option value="07">Julho</option><option value="08">Agosto</option><option value="09">Setembro</option><option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option>
+            </select>
+          </div>
+          <div class="form-group" id="rel-ano-group">
+            <label for="rel-ano">Ano de Referência</label>
+            <select id="rel-ano" onchange="onRelMesAnoChange()"></select>
+          </div>
         </div>
       </div>
+
       <div class="kpi-grid">
         <div class="kpi-card"><div class="kpi-label" id="kpi-1-label">Faturamento do Mês</div><div class="kpi-value" id="kpi-1-val">R$ 0,00</div><div class="kpi-sub" id="kpi-1-sub">0 OS no período</div></div>
         <div class="kpi-card green"><div class="kpi-label">Afiação de Tesouras</div><div class="kpi-value" id="kpi-2-val">R$ 0,00</div><div class="kpi-sub" id="kpi-2-sub">0 unidades</div></div>
         <div class="kpi-card purple"><div class="kpi-label">Vendas de Tesouras</div><div class="kpi-value" id="kpi-3-val">R$ 0,00</div><div class="kpi-sub" id="kpi-3-sub">0 unidades</div></div>
         <div class="kpi-card orange"><div class="kpi-label">Ticket Médio</div><div class="kpi-value" id="kpi-4-val">R$ 0,00</div><div class="kpi-sub" id="kpi-4-sub">0 NF pendentes</div></div>
       </div>
+
+      <div id="rel-dia-ordens-card" class="card" style="display:none;">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title" id="rel-dia-ordens-titulo">Ordens do Dia</h3>
+            <span class="card-subtitle" id="rel-dia-ordens-sub">0 ordens encontradas</span>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="limparRelDia()">Ver Mês Inteiro</button>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Nº OS</th><th>Cliente</th><th>Serviço / Venda</th><th>Status</th><th style="text-align:right;">Total</th></tr></thead>
+            <tbody id="rel-dia-ordens-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
       <div id="charts-modo-mes" class="charts-grid">
-        <div class="card" style="margin-bottom:0;"><div class="card-header"><div><h3 class="card-title">Faturamento Diário</h3><span class="card-subtitle" id="chart-diario-sub">Dias do mês</span></div></div><div class="chart-box"><canvas id="chart-diario"></canvas></div></div>
+        <div class="card" style="margin-bottom:0;"><div class="card-header"><div><h3 class="card-title">Faturamento Diário</h3><span class="card-subtitle" id="chart-diario-sub">Toque em uma barra para filtrar o dia</span></div></div><div class="chart-box"><canvas id="chart-diario"></canvas></div></div>
         <div class="card" style="margin-bottom:0;"><div class="card-header"><div><h3 class="card-title">Faturamento Semanal</h3><span class="card-subtitle" id="chart-semanal-sub">Semanas do mês</span></div></div><div class="chart-box"><canvas id="chart-semanal"></canvas></div></div>
       </div>
       <div id="charts-modo-ano" class="card" style="display:none;"><div class="card-header"><div><h3 class="card-title">Faturamento Mensal</h3><span class="card-subtitle" id="chart-mensal-sub">Janeiro a Dezembro</span></div></div><div class="chart-box"><canvas id="chart-mensal"></canvas></div></div>
@@ -1151,6 +1195,7 @@
   function setRelModo(modo) {
     relModo = modo;
     ['mes','ano','anual'].forEach(m => document.getElementById(`rel-btn-${m}`).classList.toggle('active', m === modo));
+    document.getElementById('rel-dia-group').style.display = modo === 'mes' ? 'flex' : 'none';
     document.getElementById('rel-mes-group').style.display = modo === 'mes' ? 'flex' : 'none';
     document.getElementById('rel-ano-group').style.display = modo !== 'anual' ? 'flex' : 'none';
     document.getElementById('charts-modo-mes').style.display = modo === 'mes' ? 'grid' : 'none';
@@ -1158,9 +1203,41 @@
     document.getElementById('charts-modo-anual').style.display = modo === 'anual' ? 'block' : 'none';
     renderRelatorios();
   }
+  function onRelDiaChange() {
+    const dia = document.getElementById('rel-dia').value;
+    document.getElementById('rel-dia-limpar').style.display = dia ? 'inline-flex' : 'none';
+    if (dia && dia.length === 10) {
+      const [ano, mes] = dia.split('-');
+      const selAno = document.getElementById('rel-ano');
+      if (!Array.from(selAno.options).some(o => o.value === ano)) {
+        const opt = document.createElement('option'); opt.value = ano; opt.textContent = ano; selAno.appendChild(opt);
+      }
+      selAno.value = ano;
+      document.getElementById('rel-mes').value = mes;
+    }
+    renderRelatorios();
+  }
+  function onRelMesAnoChange() {
+    document.getElementById('rel-dia').value = '';
+    document.getElementById('rel-dia-limpar').style.display = 'none';
+    renderRelatorios();
+  }
+  function limparRelDia() {
+    document.getElementById('rel-dia').value = '';
+    document.getElementById('rel-dia-limpar').style.display = 'none';
+    renderRelatorios();
+  }
+  function selecionarRelDiaRapido(offsetDias) {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDias);
+    document.getElementById('rel-dia').value = toIsoDate(d);
+    if (relModo !== 'mes') setRelModo('mes');
+    onRelDiaChange();
+  }
   function popularAnosRelatorio() {
     const sel = document.getElementById('rel-ano'), at = sel.value, aa = new Date().getFullYear(), set = new Set([aa, aa-1, aa-2]);
     ordens.forEach(o => { if (o.data && o.data.length >= 4) { const y = parseInt(o.data.slice(0,4),10); if (!isNaN(y)) set.add(y); } });
+    if (at && !isNaN(Number(at))) set.add(Number(at));
     sel.innerHTML = Array.from(set).sort((a,b) => b-a).map(y => `<option value="${y}">${y}</option>`).join('');
     sel.value = (at && set.has(Number(at))) ? at : String(aa);
   }
@@ -1171,8 +1248,9 @@
   function calcularDadosRelatorio() {
     const lista = getOrdensFiltradasRelatorio(), hoje = new Date(), mesSel = document.getElementById('rel-mes').value;
     const anoSel = document.getElementById('rel-ano').value || String(hoje.getFullYear()), mesNome = NOMES_MESES[Number(mesSel)-1] || '', ymSel = `${anoSel}-${mesSel}`;
+    const diaSel = (relModo === 'mes') ? document.getElementById('rel-dia').value : '';
     const listaMes = lista.filter(o => (o.data||'').startsWith(ymSel)), listaAno = lista.filter(o => (o.data||'').startsWith(`${anoSel}-`));
-    const listaPeriodo = relModo === 'mes' ? listaMes : (relModo === 'ano' ? listaAno : lista);
+    const listaPeriodo = diaSel ? lista.filter(o => o.data === diaSel) : (relModo === 'mes' ? listaMes : (relModo === 'ano' ? listaAno : lista));
     const totalPeriodo = listaPeriodo.reduce((acc, o) => acc + (Number(o.total)||0), 0), qtdPeriodo = listaPeriodo.length, ticketMedio = qtdPeriodo > 0 ? totalPeriodo/qtdPeriodo : 0;
     let totalAfiacao = 0, qtdAfiacao = 0, totalVendas = 0, qtdVendas = 0, qtdSemNfPeriodo = 0; const prodMap = {};
     listaPeriodo.forEach(o => {
@@ -1193,24 +1271,61 @@
     const anosSet = new Set([hoje.getFullYear(), hoje.getFullYear()-1, hoje.getFullYear()-2]);
     lista.forEach(o => { if (o.data&&o.data.length>=4) { const y = parseInt(o.data.slice(0,4),10); if (!isNaN(y)) anosSet.add(y); } });
     const anualLabels = Array.from(anosSet).sort((a,b)=>a-b).map(String), anualValores = anualLabels.map(yr => lista.filter(o=>(o.data||'').startsWith(yr)).reduce((s,o)=>s+(Number(o.total)||0),0));
-    const ordensNoPeriodo = relModo === 'mes' ? ordens.filter(o=>(o.data||'').startsWith(ymSel)) : (relModo === 'ano' ? ordens.filter(o=>(o.data||'').startsWith(`${anoSel}-`)) : ordens);
+    const ordensNoPeriodo = diaSel ? ordens.filter(o => o.data === diaSel) : (relModo === 'mes' ? ordens.filter(o=>(o.data||'').startsWith(ymSel)) : (relModo === 'ano' ? ordens.filter(o=>(o.data||'').startsWith(`${anoSel}-`)) : ordens));
     const statusContagem = { 'Concluída':0, 'Concluída - NF não emitida':0 };
     ordensNoPeriodo.forEach(o => { if (statusContagem[o.status] !== undefined) statusContagem[o.status]++; });
-    return { periodoTexto: relModo==='mes'?`${mesNome} de ${anoSel}`:(relModo==='ano'?`Ano de ${anoSel}`:'Todos os Anos'), mesNome, anoSel, kpis:{ totalPeriodo, qtdPeriodo, totalAfiacao, qtdAfiacao, totalVendas, qtdVendas, ticketMedio, qtdSemNfPeriodo }, diario:{labels:diarioLabels,valores:diarioValores}, semanal:{labels:semanalLabels,valores:semanalValores}, mensal:{labels:mensalLabels,valores:mensalValores}, anual:{labels:anualLabels,valores:anualValores}, statusContagem, topProdutos:Object.values(prodMap).sort((a,b)=>b.total-a.total) };
+    return { diaSel, listaPeriodo, periodoTexto: diaSel ? formatDateBr(diaSel) : (relModo==='mes'?`${mesNome} de ${anoSel}`:(relModo==='ano'?`Ano de ${anoSel}`:'Todos os Anos')), mesNome, anoSel, kpis:{ totalPeriodo, qtdPeriodo, totalAfiacao, qtdAfiacao, totalVendas, qtdVendas, ticketMedio, qtdSemNfPeriodo }, diario:{labels:diarioLabels,valores:diarioValores}, semanal:{labels:semanalLabels,valores:semanalValores}, mensal:{labels:mensalLabels,valores:mensalValores}, anual:{labels:anualLabels,valores:anualValores}, statusContagem, topProdutos:Object.values(prodMap).sort((a,b)=>b.total-a.total) };
   }
   function createOrUpdateChart(k, id, cfg) { if (typeof Chart === 'undefined') return; if (chartInstances[k]) chartInstances[k].destroy(); chartInstances[k] = new Chart(document.getElementById(id).getContext('2d'), cfg); }
-  function tooltipMoneyOptions() { return { responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:c=>` ${formatMoney(c.parsed.y)}` } } }, scales:{ y:{ beginAtZero:true, ticks:{ callback:v=>'R$ '+Number(v).toLocaleString('pt-BR') } } } }; }
+  function tooltipMoneyOptions(extraOpts = {}) { return { responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:c=>` ${formatMoney(c.parsed.y)}` } } }, scales:{ y:{ beginAtZero:true, ticks:{ callback:v=>'R$ '+Number(v).toLocaleString('pt-BR') } } }, ...extraOpts }; }
   function renderRelatorios() {
     const d = calcularDadosRelatorio();
-    document.getElementById('kpi-1-label').textContent = relModo==='mes'?`Faturamento (${d.mesNome}/${d.anoSel})`:(relModo==='ano'?`Faturamento (${d.anoSel})`:'Faturamento Total');
-    document.getElementById('kpi-1-val').textContent = formatMoney(d.kpis.totalPeriodo); document.getElementById('kpi-1-sub').textContent = `${d.kpis.qtdPeriodo} OS no período`;
+    document.getElementById('kpi-1-label').textContent = d.diaSel ? `Faturamento (${formatDateBr(d.diaSel)})` : (relModo==='mes'?`Faturamento (${d.mesNome}/${d.anoSel})`:(relModo==='ano'?`Faturamento (${d.anoSel})`:'Faturamento Total'));
+    document.getElementById('kpi-1-val').textContent = formatMoney(d.kpis.totalPeriodo);
+    document.getElementById('kpi-1-sub').textContent = `${d.kpis.qtdPeriodo} ${d.diaSel ? 'OS no dia' : 'OS no período'}`;
     document.getElementById('kpi-2-val').textContent = formatMoney(d.kpis.totalAfiacao); document.getElementById('kpi-2-sub').textContent = `${d.kpis.qtdAfiacao} tesoura(s) afiada(s)`;
     document.getElementById('kpi-3-val').textContent = formatMoney(d.kpis.totalVendas); document.getElementById('kpi-3-sub').textContent = `${d.kpis.qtdVendas} tesoura(s) vendida(s)`;
-    document.getElementById('kpi-4-val').textContent = formatMoney(d.kpis.ticketMedio); document.getElementById('kpi-4-sub').textContent = `${d.kpis.qtdSemNfPeriodo} OS sem NF emitida`;
+    document.getElementById('kpi-4-val').textContent = formatMoney(d.kpis.ticketMedio);
+    document.getElementById('kpi-4-sub').textContent = `${d.kpis.qtdSemNfPeriodo} ${d.diaSel ? 'OS sem NF no dia' : 'OS sem NF emitida'}`;
     document.getElementById('chart-status-sub').textContent = d.periodoTexto; document.getElementById('rel-prod-sub').textContent = d.periodoTexto;
+
+    const diaCard = document.getElementById('rel-dia-ordens-card');
+    if (d.diaSel) {
+      diaCard.style.display = 'block';
+      document.getElementById('rel-dia-ordens-titulo').textContent = `Ordens do Dia ${formatDateBr(d.diaSel)}`;
+      document.getElementById('rel-dia-ordens-sub').textContent = `${d.listaPeriodo.length} ordem(ns) encontrada(s)`;
+      document.getElementById('rel-dia-ordens-tbody').innerHTML = !d.listaPeriodo.length
+        ? `<tr><td colspan="5" class="empty-state">Nenhuma ordem registrada em ${formatDateBr(d.diaSel)}.</td></tr>`
+        : d.listaPeriodo.map(o => `<tr>
+            <td><strong>${escapeHtml(o.numero)}</strong></td>
+            <td>${escapeHtml(o.cliente?.nome) || '<span style="color:#94a3b8">(Não informado)</span>'}</td>
+            <td>${(o.itens && o.itens.length) ? o.itens.map(i => `${i.qtd}x ${escapeHtml(i.produto)}`).join(', ') : '—'}</td>
+            <td>${badgeStatus(o.status)}</td>
+            <td style="text-align:right;"><strong>${formatMoney(o.total)}</strong></td>
+          </tr>`).join('');
+    } else {
+      diaCard.style.display = 'none';
+    }
+
     if (relModo === 'mes') {
-      document.getElementById('chart-diario-sub').textContent = `${d.mesNome} de ${d.anoSel}`; document.getElementById('chart-semanal-sub').textContent = `Semanas de ${d.mesNome} de ${d.anoSel}`;
-      createOrUpdateChart('diario','chart-diario',{ type:'bar', data:{ labels:d.diario.labels, datasets:[{ data:d.diario.valores, backgroundColor:'rgba(37,99,235,0.8)', borderColor:'#1d4ed8', borderWidth:1, borderRadius:4 }] }, options:tooltipMoneyOptions() });
+      document.getElementById('chart-diario-sub').textContent = `${d.mesNome} de ${d.anoSel} (toque na barra para filtrar o dia)`;
+      document.getElementById('chart-semanal-sub').textContent = `Semanas de ${d.mesNome} de ${d.anoSel}`;
+      const diaEscolhidoNum = d.diaSel ? d.diaSel.slice(8, 10) : '';
+      const diarioColors = d.diario.labels.map(lbl => d.diaSel ? (lbl === diaEscolhidoNum ? '#16a34a' : 'rgba(37,99,235,0.3)') : 'rgba(37,99,235,0.8)');
+      const diarioBorders = d.diario.labels.map(lbl => d.diaSel && lbl === diaEscolhidoNum ? '#15803d' : '#1d4ed8');
+      createOrUpdateChart('diario','chart-diario',{
+        type:'bar',
+        data:{ labels:d.diario.labels, datasets:[{ data:d.diario.valores, backgroundColor:diarioColors, borderColor:diarioBorders, borderWidth:1, borderRadius:4 }] },
+        options:tooltipMoneyOptions({
+          onClick: (evt, els) => {
+            if (els && els.length > 0) {
+              const diaStr = d.diario.labels[els[0].index];
+              document.getElementById('rel-dia').value = `${d.anoSel}-${document.getElementById('rel-mes').value}-${diaStr}`;
+              onRelDiaChange();
+            }
+          }
+        })
+      });
       createOrUpdateChart('semanal','chart-semanal',{ type:'bar', data:{ labels:d.semanal.labels, datasets:[{ data:d.semanal.valores, backgroundColor:'rgba(124,58,237,0.8)', borderColor:'#6d28d9', borderWidth:1, borderRadius:5 }] }, options:tooltipMoneyOptions() });
     } else if (relModo === 'ano') {
       document.getElementById('chart-mensal-sub').textContent = `Janeiro a Dezembro de ${d.anoSel}`;
