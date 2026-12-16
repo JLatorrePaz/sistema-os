@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sistema-os-offline-v1';
+const CACHE_NAME = 'sistema-os-offline-v2';
 
 const LOCAL_ASSETS = [
   './',
@@ -44,12 +44,6 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-function fetchWithTimeout(request, ms = 2500) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer));
-}
-
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -63,28 +57,34 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Abre instantaneamente do cache no celular e atualiza em segundo plano
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetchWithTimeout(req, 2500)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(req, copy);
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(req);
+        const networkPromise = fetch(req)
+          .then((res) => {
+            if (res && res.ok) {
+              cache.put(req, res.clone());
               if (req.mode === 'navigate') {
                 cache.put('./index.html', res.clone());
               }
-            });
-          }
-          return res;
-        })
-        .catch(async () => {
-          const cached = await caches.match(req);
-          if (cached) return cached;
-          if (req.mode === 'navigate') {
-            return (await caches.match('./index.html')) || caches.match('./');
-          }
-        })
+            }
+            return res;
+          })
+          .catch(() => null);
+
+        if (cached) {
+          event.waitUntil(networkPromise);
+          return cached;
+        }
+
+        const netRes = await networkPromise;
+        if (netRes) return netRes;
+        if (req.mode === 'navigate') {
+          return (await cache.match('./index.html')) || cache.match('./');
+        }
+      })
     );
     return;
   }
