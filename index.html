@@ -591,10 +591,10 @@
     <section id="tab-config" class="tab-section">
       <div class="card">
         <div class="card-header">
-          <div><h2 class="card-title">✨ Chave do Assistente Gemini (IA)</h2><span class="card-subtitle">Salva apenas na sua conta privada da nuvem — nunca exposta no GitHub</span></div>
+          <div><h2 class="card-title">✨ Assistente Gemini (IA)</h2><span class="card-subtitle">Salva apenas na sua conta privada da nuvem — nunca exposta no GitHub</span></div>
           <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">🔑 Gerar Chave Grátis (AI Studio)</a>
         </div>
-        <form onsubmit="handleSaveGeminiKey(event)">
+        <form id="gemini-key-form" onsubmit="handleSaveGeminiKey(event)">
           <div class="form-group" style="max-width:520px;">
             <label for="emp-gemini-key">Sua API Key do Google Gemini</label>
             <div class="pass-wrapper">
@@ -724,7 +724,7 @@
   const NOMES_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   const DIAS_SEMANA = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
   const PAGE_SIZE = 50;
-  const GEMINI_CADEIA_MODELOS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+  const GEMINI_CADEIA_MODELOS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'];
 
   const firebaseConfig = {
     apiKey: "AIzaSyBcAO-bxcUZLUdUBdBVB3Q0wO7Wsxi1XfE",
@@ -740,16 +740,6 @@
   db.enablePersistence({ synchronizeTabs: true }).catch((err) => console.warn('Offline:', err.code));
 
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
-
-  (function gerarIconeApple() {
-    try {
-      const c = document.createElement('canvas'); c.width = 180; c.height = 180;
-      const ctx = c.getContext('2d'); ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, 180, 180);
-      ctx.fillStyle = '#2563eb'; ctx.beginPath(); ctx.roundRect(18, 18, 144, 144, 32); ctx.fill();
-      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 64px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('OS', 90, 94);
-      const link = document.createElement('link'); link.rel = 'apple-touch-icon'; link.href = c.toDataURL('image/png'); document.head.appendChild(link);
-    } catch {}
-  })();
 
   let deferredInstallPrompt = null;
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; const b = document.getElementById('btn-install-pwa'); if (b) b.style.display = 'inline-flex'; });
@@ -793,13 +783,13 @@
   }
   function showToast(msg, type = 'success') { const c = document.getElementById('toast-container'), el = document.createElement('div'); el.className = `toast ${type}`; el.textContent = msg; c.appendChild(el); setTimeout(() => el.remove(), 3500); }
 
-  async function fetchComTimeout(url, options = {}, ms = 15000) {
+  async function fetchComTimeout(url, options = {}, ms = 35000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ms);
     try {
       return await fetch(url, { ...options, signal: controller.signal });
     } catch (err) {
-      if (err && err.name === 'AbortError') throw new Error('Tempo esgotado (timeout). Verifique sua internet ou tente de novo.');
+      if (err && err.name === 'AbortError') throw new Error('Tempo esgotado (35s). Verifique sua internet.');
       throw err;
     } finally {
       clearTimeout(timer);
@@ -2189,7 +2179,7 @@
     XLSX.writeFile(wb, `relatorio_faturamento_${todayIso()}.xlsx`); showToast('Relatório exportado!');
   }
 
-  // ================= ASSISTENTE GEMINI (ULTRARRÁPIDO - LOW THINKING) =================
+  // ================= ASSISTENTE GEMINI (HIGH THINKING & CHAT LIMPO) =================
   function toggleGeminiKeyVis() {
     const inp = document.getElementById('emp-gemini-key'), btn = document.getElementById('toggle-gem-key-btn');
     if (inp.type === 'password') { inp.type = 'text'; btn.textContent = '🙈'; } else { inp.type = 'password'; btn.textContent = '👁️'; }
@@ -2218,12 +2208,12 @@
     const btn = document.getElementById('btn-test-gemini');
     btn.disabled = true; btn.textContent = '⏳ Testando...';
     statusEl.style.color = 'var(--muted)';
-    statusEl.textContent = '⏳ Testando conexão ultrarrápida...';
+    statusEl.textContent = '⏳ Testando conexão com raciocínio HIGH ativo...';
 
     try {
       const resp = await chamarApiGemini(key, 'Responda apenas: OK, conectado!', false, true);
       statusEl.style.color = 'var(--success)';
-      statusEl.innerHTML = `✅ <strong>Conectado e funcionando!</strong> Resposta em menos de 2 segundos: "${escapeHtml(resp.texto)}"`;
+      statusEl.innerHTML = `✅ <strong>Conectado e funcionando com HIGH!</strong> Resposta: "${escapeHtml(resp.texto)}"`;
       showToast('✅ Conexão com Gemini funcionando!');
     } catch (err) {
       statusEl.style.color = 'var(--danger)';
@@ -2349,7 +2339,7 @@
       contents,
       generationConfig: {
         temperature: 0.6,
-        thinkingConfig: { thinkingLevel: 'low' }
+        thinkingConfig: { thinkingLevel: 'HIGH' }
       }
     };
     if (!modoTeste) {
@@ -2367,7 +2357,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body
-        }, 15000);
+        }, 35000);
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
           const texto = data?.candidates?.[0]?.content?.parts
