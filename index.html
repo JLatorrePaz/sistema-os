@@ -282,11 +282,11 @@
                   <button type="button" id="btn-busca-cnpj-os" class="btn btn-primary btn-sm" style="white-space:nowrap;" onclick="buscarDadosCnpj('os', true)" title="Puxar todos os dados do CNPJ na Receita">🔍 CNPJ</button>
                 </div>
               </div>
-              <div class="form-group"><label for="os-cli-telefone">Telefone</label><input type="text" id="os-cli-telefone" placeholder="(00) 00000-0000" /></div>
-              <div class="form-group"><label for="os-cli-instagram">Instagram (@ ou Link)</label><input type="text" id="os-cli-instagram" placeholder="@usuario ou link do Insta" /></div>
-              <div class="form-group"><label for="os-cli-endereco">Endereço</label><input type="text" id="os-cli-endereco" placeholder="Rua, número, bairro" /></div>
-              <div class="form-group"><label for="os-cli-cidade">Cidade</label><input type="text" id="os-cli-cidade" placeholder="Ex: Caxias do Sul" /></div>
-              <div class="form-group" style="max-width:140px;"><label for="os-cli-estado">Estado (UF)</label><input type="text" id="os-cli-estado" placeholder="Ex: RS" maxlength="2" /></div>
+              <div class="form-group"><label for="os-cli-telefone">Telefone</label><input type="text" id="os-cli-telefone" placeholder="(00) 00000-0000" oninput="verificarClienteExistenteOs()" /></div>
+              <div class="form-group"><label for="os-cli-instagram">Instagram (@ ou Link)</label><input type="text" id="os-cli-instagram" placeholder="@usuario ou link do Insta" oninput="verificarClienteExistenteOs()" /></div>
+              <div class="form-group"><label for="os-cli-endereco">Endereço</label><input type="text" id="os-cli-endereco" placeholder="Rua, número, bairro" oninput="verificarClienteExistenteOs()" /></div>
+              <div class="form-group"><label for="os-cli-cidade">Cidade</label><input type="text" id="os-cli-cidade" placeholder="Ex: Caxias do Sul" oninput="verificarClienteExistenteOs()" /></div>
+              <div class="form-group" style="max-width:140px;"><label for="os-cli-estado">Estado (UF)</label><input type="text" id="os-cli-estado" placeholder="Ex: RS" maxlength="2" oninput="verificarClienteExistenteOs()" /></div>
             </div>
             <div id="os-cli-status-box" class="cli-status-banner"></div>
           </div>
@@ -684,6 +684,7 @@
   let unsubClientes = null, unsubOrdens = null, unsubAgenda = null, unsubGastos = null, unsubEmpresa = null;
   let agMesAtual = new Date().getMonth(), agAnoAtual = new Date().getFullYear(), agDiaSel = toIsoDate(new Date());
   let osNumeroSugerido = '';
+  let osClienteTravadoId = '';
   let cnpjConsultadoCli = '', cnpjConsultadoOs = '';
   const chartInstances = { diario: null, semanal: null, mensal: null, anual: null, status: null };
 
@@ -881,7 +882,7 @@
     const val = document.getElementById('os-cli-cpfcnpj').value;
     const dig = onlyDigits(val);
     if (dig.length === 14 && validarCnpj(dig) && dig !== cnpjConsultadoOs && navigator.onLine) {
-      if (!encontrarClienteCorrespondente('', val)) buscarDadosCnpj('os', false);
+      if (!osClienteTravadoId && !encontrarClienteCorrespondente('', val)) buscarDadosCnpj('os', false);
     } else if (dig.length < 14) {
       cnpjConsultadoOs = '';
     }
@@ -1028,6 +1029,7 @@
   function pararEscutaNuvem() {
     [unsubClientes, unsubOrdens, unsubAgenda, unsubGastos, unsubEmpresa].forEach(u => { if (u) u(); });
     clientes = []; ordens = []; agenda = []; gastos = []; empresa = {};
+    osClienteTravadoId = '';
     pendingClientes = false; pendingOrdens = false; pendingAgenda = false; pendingGastos = false;
   }
 
@@ -1199,7 +1201,7 @@
     }
   }
 
-  // ================= BUSCA INTELIGENTE CLIENTE =================
+  // ================= BUSCA INTELIGENTE CLIENTE & ATUALIZAÇÃO NA OS =================
   function filtrarClientesRapido(qRaw) {
     const qNorm = normText(qRaw), qDigits = onlyDigits(qRaw);
     return clientes.filter(c =>
@@ -1222,7 +1224,9 @@
 
   function usarBuscaComoNovoCliente() {
     const qRaw = document.getElementById('os-cli-busca').value.trim(), digits = onlyDigits(qRaw);
-    document.getElementById('os-cli-resultados').classList.remove('open'); document.getElementById('os-cliente-id').value = '';
+    document.getElementById('os-cli-resultados').classList.remove('open');
+    document.getElementById('os-cliente-id').value = '';
+    osClienteTravadoId = '';
     if (digits.length >= 5 && digits.length >= qRaw.replace(/[\.\-\/\s]/g, '').length) {
       document.getElementById('os-cli-cpfcnpj').value = qRaw;
       document.getElementById('os-cli-busca').value = '';
@@ -1247,6 +1251,7 @@
 
   function aplicarClienteNaOs(id) {
     const c = clientes.find(i => i.id === id); if (!c) return;
+    osClienteTravadoId = c.id;
     document.getElementById('os-cliente-id').value = c.id;
     document.getElementById('os-cli-nome').value = c.nome || '';
     document.getElementById('os-cli-cpfcnpj').value = c.cpfCnpj || '';
@@ -1263,6 +1268,7 @@
 
   function limparClienteDaOs() {
     ['os-cliente-id','os-cli-busca','os-cli-nome','os-cli-cpfcnpj','os-cli-telefone','os-cli-instagram','os-cli-endereco','os-cli-cidade','os-cli-estado'].forEach(id => document.getElementById(id).value = '');
+    osClienteTravadoId = '';
     cnpjConsultadoOs = '';
     document.getElementById('os-cli-resultados').classList.remove('open'); verificarClienteExistenteOs();
   }
@@ -1279,20 +1285,92 @@
     const nome = document.getElementById('os-cli-nome').value.trim(), cpf = document.getElementById('os-cli-cpfcnpj').value.trim();
     const tel = document.getElementById('os-cli-telefone').value.trim(), ig = document.getElementById('os-cli-instagram').value.trim();
     const end = document.getElementById('os-cli-endereco').value.trim();
-    const cid = document.getElementById('os-cli-cidade').value.trim(), est = document.getElementById('os-cli-estado').value.trim();
+    const cid = document.getElementById('os-cli-cidade').value.trim(), est = document.getElementById('os-cli-estado').value.trim().toUpperCase();
 
-    if (!nome && onlyDigits(cpf).length < 5) { document.getElementById('os-cliente-id').value = ''; box.className = 'cli-status-banner'; box.innerHTML = ''; return; }
-    const match = encontrarClienteCorrespondente(nome, cpf);
+    const travado = osClienteTravadoId ? clientes.find(c => c.id === osClienteTravadoId) : null;
+    if (!travado) osClienteTravadoId = '';
+
+    if (!travado && !nome && onlyDigits(cpf).length < 5) {
+      document.getElementById('os-cliente-id').value = '';
+      box.className = 'cli-status-banner'; box.innerHTML = '';
+      return;
+    }
+
+    const match = travado || encontrarClienteCorrespondente(nome, cpf);
     if (match) {
       document.getElementById('os-cliente-id').value = match.id;
-      const falta = (!nome && match.nome) || (!cpf && match.cpfCnpj) || (!tel && match.telefone) || (!ig && match.instagram) || (!end && match.endereco) || (!cid && match.cidade) || (!est && match.estado);
+      const campos = [
+        ['Nome', nome, match.nome || ''],
+        ['CPF/CNPJ', cpf, match.cpfCnpj || ''],
+        ['Telefone', tel, match.telefone || ''],
+        ['Instagram', ig, match.instagram || ''],
+        ['Endereço', end, match.endereco || ''],
+        ['Cidade', cid, match.cidade || ''],
+        ['UF', est, String(match.estado || '').trim().toUpperCase()]
+      ];
+      const alterados = campos.filter(([, osV, cadV]) => osV !== '' && osV !== String(cadV).trim()).map(([lbl]) => lbl);
+      const faltaNaOs = campos.some(([, osV, cadV]) => osV === '' && String(cadV).trim() !== '');
+      const mkAtualizar = document.getElementById('os-atualizar-cli-check')?.checked || false;
+
+      let infoHtml = `<div>✅ <strong>Cliente já cadastrado:</strong> ${escapeHtml(match.nome || match.cpfCnpj)} ${match.cpfCnpj ? `(${escapeHtml(match.cpfCnpj)})` : ''}`;
+      if (alterados.length) infoHtml += `<div style="font-size:0.8rem; margin-top:2px;">• Novos/alterados: <strong>${escapeHtml(alterados.join(', '))}</strong></div>`;
+      infoHtml += `</div>`;
+
+      const acoes = [];
+      if (faltaNaOs) acoes.push(`<button type="button" class="btn btn-success btn-sm" onclick="aplicarClienteNaOs('${match.id}')">⚡ Puxar dados</button>`);
+      if (alterados.length) {
+        acoes.push(`<label class="cli-save-check" style="color:#166534;"><input type="checkbox" id="os-atualizar-cli-check" ${mkAtualizar ? 'checked' : ''} />Atualizar ao salvar OS</label>`);
+        acoes.push(`<button type="button" class="btn btn-primary btn-sm" onclick="atualizarClienteDaOs()">🔄 Atualizar cadastro</button>`);
+      }
+
       box.className = 'cli-status-banner found';
-      box.innerHTML = `<div>✅ <strong>Cliente já cadastrado:</strong> ${escapeHtml(match.nome || match.cpfCnpj)} ${match.cpfCnpj ? `(${escapeHtml(match.cpfCnpj)})` : ''}</div>${falta ? `<button type="button" class="btn btn-success btn-sm" onclick="aplicarClienteNaOs('${match.id}')">⚡ Puxar dados</button>` : ''}`;
+      box.innerHTML = `${infoHtml}${acoes.length ? `<div class="btn-group">${acoes.join('')}</div>` : ''}`;
     } else {
       const mk = document.getElementById('os-salvar-novo-cli')?.checked || false;
       document.getElementById('os-cliente-id').value = ''; box.className = 'cli-status-banner new';
       box.innerHTML = `<div>🆕 <strong>Cliente ainda não cadastrado.</strong></div><div class="btn-group"><label class="cli-save-check"><input type="checkbox" id="os-salvar-novo-cli" ${mk ? 'checked' : ''} />Salvar ao emitir OS</label><button type="button" class="btn btn-primary btn-sm" onclick="salvarClienteDaOs()">💾 Salvar agora</button></div>`;
     }
+  }
+
+  function atualizarClienteDaOs(silencioso = false) {
+    if (!currentUser) return false;
+    const cliId = document.getElementById('os-cliente-id').value || osClienteTravadoId;
+    const cli = cliId ? clientes.find(c => c.id === cliId) : null;
+    if (!cli) {
+      if (!silencioso) showToast('Selecione ou identifique um cliente cadastrado primeiro.', 'error');
+      return false;
+    }
+    const dadosAtualizados = { ...cli };
+    const novos = {
+      nome: document.getElementById('os-cli-nome').value.trim(),
+      cpfCnpj: document.getElementById('os-cli-cpfcnpj').value.trim(),
+      telefone: document.getElementById('os-cli-telefone').value.trim(),
+      instagram: document.getElementById('os-cli-instagram').value.trim(),
+      endereco: document.getElementById('os-cli-endereco').value.trim(),
+      cidade: document.getElementById('os-cli-cidade').value.trim(),
+      estado: document.getElementById('os-cli-estado').value.trim().toUpperCase()
+    };
+    let mudou = false;
+    Object.keys(novos).forEach(k => {
+      const atualCad = k === 'estado' ? String(cli[k] || '').trim().toUpperCase() : String(cli[k] || '').trim();
+      if (novos[k] !== '' && novos[k] !== atualCad) {
+        dadosAtualizados[k] = novos[k];
+        mudou = true;
+      }
+    });
+    if (!mudou) {
+      if (!silencioso) showToast('Nenhuma informação nova para atualizar.', 'warn');
+      return false;
+    }
+    userRef().collection('clientes').doc(cli.id).set(dadosAtualizados).catch(() => showToast('Erro ao atualizar cliente.', 'error'));
+    const idx = clientes.findIndex(c => c.id === cli.id);
+    if (idx !== -1) clientes[idx] = dadosAtualizados;
+    if (!silencioso) {
+      showToast(navigator.onLine ? `Cadastro de ${dadosAtualizados.nome || 'cliente'} atualizado!` : 'Atualização salva no aparelho!', navigator.onLine ? 'success' : 'warn');
+      verificarClienteExistenteOs();
+      renderClientes();
+    }
+    return true;
   }
 
   function salvarClienteDaOs(silencioso = false) {
@@ -1307,9 +1385,16 @@
       return null;
     }
     const id = uid();
-    userRef().collection('clientes').doc(id).set({ id, nome, cpfCnpj, telefone, instagram, endereco, cidade, estado, criadoEm:Date.now() }).catch(() => {});
+    const novoCli = { id, nome, cpfCnpj, telefone, instagram, endereco, cidade, estado, criadoEm:Date.now() };
+    userRef().collection('clientes').doc(id).set(novoCli).catch(() => {});
+    clientes.unshift(novoCli);
+    osClienteTravadoId = id;
     document.getElementById('os-cliente-id').value = id;
-    if (!silencioso) showToast(navigator.onLine ? 'Cliente salvo no cadastro!' : 'Salvo no aparelho!', navigator.onLine ? 'success' : 'warn');
+    if (!silencioso) {
+      showToast(navigator.onLine ? 'Cliente salvo no cadastro!' : 'Salvo no aparelho!', navigator.onLine ? 'success' : 'warn');
+      verificarClienteExistenteOs();
+      renderClientes();
+    }
     return id;
   }
 
@@ -1452,7 +1537,11 @@
   }
   function salvarOsInternal() {
     if (!currentUser) return null;
-    if (document.getElementById('os-salvar-novo-cli')?.checked && !document.getElementById('os-cliente-id').value) salvarClienteDaOs(true);
+    if (document.getElementById('os-salvar-novo-cli')?.checked && !document.getElementById('os-cliente-id').value) {
+      salvarClienteDaOs(true);
+    } else if (document.getElementById('os-atualizar-cli-check')?.checked && document.getElementById('os-cliente-id').value) {
+      atualizarClienteDaOs(true);
+    }
     const editId = document.getElementById('os-edit-id').value, osData = coletarDadosOs();
     userRef().collection('ordens').doc(osData.id).set(osData).catch(() => showToast('Erro ao sincronizar OS.', 'error'));
     showToast(navigator.onLine ? (editId ? `Ordem ${osData.numero} atualizada!` : `Ordem ${osData.numero} salva!`) : `Ordem ${osData.numero} salva no aparelho!`, navigator.onLine ? 'success' : 'warn');
@@ -1462,6 +1551,7 @@
   function resetOsForm() {
     document.getElementById('os-form').reset();
     ['os-edit-id','os-cliente-id','os-cli-busca','os-cli-instagram','os-cli-cidade','os-cli-estado'].forEach(id => document.getElementById(id).value = '');
+    osClienteTravadoId = '';
     cnpjConsultadoOs = '';
     document.getElementById('os-cli-resultados').classList.remove('open');
     osNumeroSugerido = proximoNumeroOs();
@@ -1476,6 +1566,7 @@
     document.getElementById('os-data').value = o.data || todayIso(); document.getElementById('os-status').value = OPCOES_STATUS.includes(o.status) ? o.status : 'Concluída - NF não emitida';
     document.getElementById('os-cliente-id').value = o.clienteId || ''; document.getElementById('os-cli-busca').value = '';
     const cliCad = o.clienteId ? clientes.find(c => c.id === o.clienteId) : null;
+    osClienteTravadoId = cliCad ? cliCad.id : '';
     document.getElementById('os-cli-nome').value = o.cliente?.nome || ''; document.getElementById('os-cli-cpfcnpj').value = o.cliente?.cpfCnpj || '';
     document.getElementById('os-cli-telefone').value = o.cliente?.telefone || '';
     document.getElementById('os-cli-instagram').value = o.cliente?.instagram || cliCad?.instagram || '';
