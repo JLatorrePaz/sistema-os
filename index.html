@@ -606,6 +606,7 @@
             <button type="submit" class="btn btn-ai">💾 Salvar Chave Gemini</button>
             <button type="button" id="btn-test-gemini" class="btn btn-outline" onclick="testarConexaoGemini()">🧪 Testar Conexão</button>
           </div>
+          <div id="gem-test-status" style="margin-top:0.75rem; font-size:0.86rem; color:var(--muted);"></div>
         </form>
       </div>
 
@@ -723,7 +724,7 @@
   const NOMES_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   const DIAS_SEMANA = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
   const PAGE_SIZE = 50;
-  const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+  const GEMINI_MODELS_FALLBACK = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'];
 
   const firebaseConfig = {
     apiKey: "AIzaSyBcAO-bxcUZLUdUBdBVB3Q0wO7Wsxi1XfE",
@@ -769,7 +770,7 @@
   let osNumeroSugerido = '';
   let osClienteTravadoId = '';
   let cnpjConsultadoCli = '', cnpjConsultadoOs = '';
-  let gemHistorico = [], gemRespostasTexto = {}, gemOcupado = false;
+  let gemHistorico = [], gemRespostasTexto = {}, gemOcupado = false, gemModeloAtivo = '';
   const chartInstances = { diario: null, semanal: null, mensal: null, anual: null, status: null };
 
   // ================= UTILITÁRIOS =================
@@ -791,6 +792,19 @@
     return Math.round((h0 - dt) / 86400000);
   }
   function showToast(msg, type = 'success') { const c = document.getElementById('toast-container'), el = document.createElement('div'); el.className = `toast ${type}`; el.textContent = msg; c.appendChild(el); setTimeout(() => el.remove(), 3500); }
+
+  async function fetchComTimeout(url, options = {}, ms = 15000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } catch (err) {
+      if (err && err.name === 'AbortError') throw new Error('Tempo esgotado (timeout). Verifique sua internet.');
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   // ================= INSTAGRAM (@ OU LINK COMPLETO) =================
   function parseInstagram(raw) {
@@ -898,7 +912,7 @@
     ];
     for (const url of urls) {
       try {
-        const res = await fetch(url);
+        const res = await fetchComTimeout(url, {}, 10000);
         if (res.ok) {
           const json = await res.json();
           if (json && (json.razao_social || json.cnpj)) return extrairDadosCnpj(json, cnpjDig);
@@ -1113,7 +1127,7 @@
   function pararEscutaNuvem() {
     [unsubClientes, unsubOrdens, unsubAgenda, unsubGastos, unsubEmpresa].forEach(u => { if (u) u(); });
     clientes = []; ordens = []; agenda = []; gastos = []; empresa = {};
-    osClienteTravadoId = '';
+    osClienteTravadoId = ''; gemModeloAtivo = '';
     pendingClientes = false; pendingOrdens = false; pendingAgenda = false; pendingGastos = false;
   }
 
@@ -2185,21 +2199,62 @@
     e.preventDefault(); if (!currentUser) return;
     const key = document.getElementById('emp-gemini-key').value.trim();
     const dados = { ...empresa, geminiKey: key };
-    empresa = dados;
+    empresa = dados; gemModeloAtivo = '';
     userRef().collection('config').doc('empresa').set(dados).catch(() => showToast('Erro ao salvar chave.', 'error'));
+    document.getElementById('gem-test-status').textContent = '';
     showToast(key ? (navigator.onLine ? 'Chave Gemini salva na sua conta!' : 'Chave salva no aparelho!') : 'Chave Gemini removida.', navigator.onLine ? 'success' : 'warn');
+  }
+
+  async function descobrirModelosGemini(apiKey) {
+    if (gemModeloAtivo) return [gemModeloAtivo];
+    try {
+      const res = await fetchComTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`, {}, 10000);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 400 || res.status === 401 || res.status === 403) {
+          throw new Error(data?.error?.message || 'Chave da API Gemini inválida ou sem permissão.');
+        }
+        return GEMINI_MODELS_FALLBACK;
+      }
+      const disponiveis = (data.models || [])
+        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map(m => String(m.name || '').replace(/^models\//, ''))
+        .filter(n => n && /gemini/i.test(n) && !/(tts|image|vision|audio|live|embedding|aqa|bisect|robotics|computer-use|deep-research)/i.test(n));
+
+      if (!disponiveis.length) return GEMINI_MODELS_FALLBACK;
+
+      // Prioriza os modelos Flash / Flash-Lite mais rápidos
+      const priorizados = [];
+      GEMINI_MODELS_FALLBACK.forEach(p => { if (disponiveis.includes(p)) priorizados.push(p); });
+      disponiveis.filter(n => /flash-lite|flash/i.test(n) && !priorizados.includes(n)).forEach(n => priorizados.push(n));
+      disponiveis.filter(n => !priorizados.includes(n)).slice(0, 2).forEach(n => priorizados.push(n));
+      return priorizados.slice(0, 4);
+    } catch (err) {
+      if (err.message && (err.message.includes('Chave') || err.message.includes('API key') || err.message.includes('timeout'))) throw err;
+      return GEMINI_MODELS_FALLBACK;
+    }
   }
 
   async function testarConexaoGemini() {
     const key = document.getElementById('emp-gemini-key').value.trim() || empresa.geminiKey || '';
+    const statusEl = document.getElementById('gem-test-status');
     if (!key) { showToast('Cole sua chave do Gemini acima primeiro.', 'warn'); return; }
     if (!navigator.onLine) { showToast('Sem internet para testar.', 'error'); return; }
+
     const btn = document.getElementById('btn-test-gemini');
     btn.disabled = true; btn.textContent = '⏳ Testando...';
+    statusEl.style.color = 'var(--muted)';
+    statusEl.textContent = '⏳ Verificando sua chave e buscando modelo disponível...';
+    gemModeloAtivo = '';
+
     try {
-      const resp = await chamarApiGemini(key, 'Responda apenas: Conexão com Gemini funcionando!');
-      showToast(`✅ ${resp.modelo}: ${resp.texto.slice(0, 60)}`);
+      const resp = await chamarApiGemini(key, 'Responda apenas: OK, conectado!', false, true);
+      statusEl.style.color = 'var(--success)';
+      statusEl.innerHTML = `✅ <strong>Conectado!</strong> Modelo ativo: <code>${escapeHtml(resp.modelo)}</code> — Resposta: "${escapeHtml(resp.texto)}"`;
+      showToast(`✅ Conectado (${resp.modelo})!`);
     } catch (err) {
+      statusEl.style.color = 'var(--danger)';
+      statusEl.textContent = `❌ ${err.message || 'Erro ao conectar com o Gemini.'}`;
       showToast(err.message || 'Erro ao conectar com o Gemini.', 'error');
     } finally {
       btn.disabled = false; btn.textContent = '🧪 Testar Conexão';
@@ -2244,12 +2299,10 @@
     const dLim = new Date(dHoje); dLim.setDate(dLim.getDate() + 7);
     const limIso = toIsoDate(dLim);
 
-    // Agenda selecionada + próximos 7 dias (sem CPF nem telefone)
     const agProx = agenda.filter(a => a.status !== 'Cancelado' && (a.data === agDiaSel || (a.data >= hoje && a.data <= limIso)))
       .slice(0, 35)
       .map(a => `${formatDateBr(a.data)} ${a.hora} | ${a.clienteNome} | ${a.servico} | Local: ${a.endereco || 'não informado'} | Status: ${a.status}${a.observacao ? ` | Obs: ${a.observacao}` : ''}`);
 
-    // Resumo financeiro mês atual e anterior
     const mesAtual = hoje.slice(0, 7);
     const dtAnt = new Date(dHoje.getFullYear(), dHoje.getMonth() - 1, 1);
     const mesAnt = `${dtAnt.getFullYear()}-${String(dtAnt.getMonth() + 1).padStart(2, '0')}`;
@@ -2274,8 +2327,7 @@
       };
     };
 
-    // Melhor dia da semana
-    const porDiaSem = DIAS_SEMANA.map((nome, idx) => ({ dia: nome, total: 0, qtd: 0 }));
+    const porDiaSem = DIAS_SEMANA.map((nome) => ({ dia: nome, total: 0, qtd: 0 }));
     ordens.forEach(o => {
       if (!o.data) return;
       const [y, m, d] = o.data.split('-').map(Number);
@@ -2283,7 +2335,6 @@
       if (!isNaN(dw)) { porDiaSem[dw].total += Number(o.total) || 0; porDiaSem[dw].qtd++; }
     });
 
-    // Clientes para reativar (+60 dias) e melhores clientes (apenas nome e cidade)
     const { mapId, mapCpf, mapNome } = calcularResumoClientes();
     const listaStats = clientes.map(c => {
       const st = mapId[c.id] || mapCpf[onlyDigits(c.cpfCnpj)] || mapNome[normText(c.nome)];
@@ -2315,43 +2366,51 @@
     ].join('\n\n');
   }
 
-  async function chamarApiGemini(apiKey, promptUsuario, usarHistorico = false) {
-    const sysInstr = `Você é um assistente prático e direto para um profissional brasileiro de Afiação de Tesouras e Venda de Tesouras que atende barbearias, salões e pet shops. Responda em português do Brasil, de forma objetiva, clara e amigável (fácil de ler no celular). Use os dados reais abaixo como base:\n\n${montarContextoNegocioResumo()}`;
-
+  async function chamarApiGemini(apiKey, promptUsuario, usarHistorico = false, modoTeste = false) {
+    const modelos = await descobrirModelosGemini(apiKey);
     const contents = usarHistorico
       ? [...gemHistorico.slice(-6), { role: 'user', parts: [{ text: promptUsuario }] }]
       : [{ role: 'user', parts: [{ text: promptUsuario }] }];
 
-    const body = JSON.stringify({
-      system_instruction: { parts: [{ text: sysInstr }] },
+    const payload = {
       contents,
-      generationConfig: { temperature: 0.6, maxOutputTokens: 1200 }
-    });
+      generationConfig: { temperature: 0.6, maxOutputTokens: modoTeste ? 60 : 1200 }
+    };
+    if (!modoTeste) {
+      payload.system_instruction = {
+        parts: [{ text: `Você é um assistente prático e direto para um profissional brasileiro de Afiação de Tesouras e Venda de Tesouras que atende barbearias, salões e pet shops. Responda em português do Brasil, de forma objetiva, clara e amigável (fácil de ler no celular). Use os dados reais abaixo como base:\n\n${montarContextoNegocioResumo()}` }]
+      };
+    }
+    const body = JSON.stringify(payload);
 
     let ultimoErro = 'Não foi possível conectar ao Gemini.';
-    for (const model of GEMINI_MODELS) {
+    for (const model of modelos) {
       try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        const res = await fetchComTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+          headers: { 'Content-Type': 'application/json' },
           body
-        });
+        }, 15000);
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
           const texto = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
-          if (texto) return { texto, modelo: model };
+          if (texto) {
+            gemModeloAtivo = model;
+            return { texto, modelo: model };
+          }
           ultimoErro = 'O Gemini retornou uma resposta vazia.';
           continue;
         }
         const msgApi = data?.error?.message || `Erro ${res.status}`;
-        if (res.status === 400 || res.status === 401 || res.status === 403) {
+        if (res.status === 400 && /api key/i.test(msgApi) || res.status === 401 || res.status === 403) {
+          gemModeloAtivo = '';
           throw new Error('Chave da API Gemini inválida ou sem permissão. Confira na aba Config.');
         }
         ultimoErro = res.status === 429
           ? 'Limite gratuito momentâneo atingido. Aguarde uns segundos e tente de novo.'
           : msgApi;
       } catch (err) {
-        if (err.message && err.message.includes('Chave da API')) throw err;
+        if (err.message && (err.message.includes('Chave da API') || err.message.includes('API key'))) throw err;
         ultimoErro = err.message || ultimoErro;
       }
     }
@@ -2399,7 +2458,7 @@
 
     gemOcupado = true; btn.disabled = true;
     try {
-      const resp = await chamarApiGemini(key, pergunta, true);
+      const resp = await chamarApiGemini(key, pergunta, true, false);
       gemHistorico.push({ role: 'user', parts: [{ text: pergunta }] });
       gemHistorico.push({ role: 'model', parts: [{ text: resp.texto }] });
 
