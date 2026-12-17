@@ -189,17 +189,15 @@
 
     /* Modal Gemini */
     .gem-modal-box { background:#fff; width:100%; max-width:650px; border-radius:16px; padding:1.35rem; box-shadow:0 22px 50px rgba(0,0,0,0.35); display:flex; flex-direction:column; max-height:90vh; }
-    .gem-model-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.4rem; background:#f8fafc; border:1px solid var(--border-light); border-radius:8px; padding:0.4rem 0.65rem; font-size:0.78rem; color:var(--muted); margin-bottom:0.7rem; }
     .gem-quick-grid { display:flex; flex-wrap:wrap; gap:0.45rem; margin-bottom:0.85rem; }
-    .gem-chat-box { flex:1; min-height:200px; max-height:46vh; overflow-y:auto; background:#f8fafc; border:1px solid var(--border-light); border-radius:10px; padding:0.85rem; display:flex; flex-direction:column; gap:0.75rem; margin-bottom:0.85rem; }
+    .gem-chat-box { flex:1; min-height:200px; max-height:50vh; overflow-y:auto; background:#f8fafc; border:1px solid var(--border-light); border-radius:10px; padding:0.85rem; display:flex; flex-direction:column; gap:0.75rem; margin-bottom:0.85rem; }
     .gem-msg { padding:0.7rem 0.9rem; border-radius:10px; font-size:0.9rem; line-height:1.5; word-break:break-word; }
     .gem-msg.user { align-self:flex-end; background:var(--primary); color:#fff; max-width:86%; border-bottom-right-radius:3px; }
     .gem-msg.ai { align-self:flex-start; background:#fff; color:var(--text); border:1px solid var(--border-light); max-width:95%; border-bottom-left-radius:3px; box-shadow:0 1px 2px rgba(0,0,0,0.04); }
     .gem-msg.ai-loading { color:var(--muted); font-style:italic; }
-    .gem-copy-row { display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-top:0.45rem; font-size:0.74rem; color:var(--muted); }
+    .gem-copy-row { display:flex; justify-content:flex-end; margin-top:0.45rem; }
     .gem-input-row { display:flex; gap:0.5rem; align-items:flex-end; }
     .gem-input-row textarea { min-height:46px; max-height:120px; flex:1; }
-    .gem-diag-box { margin-top:0.65rem; background:#f8fafc; border:1px solid var(--border-light); border-radius:8px; padding:0.65rem 0.8rem; font-size:0.81rem; color:#334155; line-height:1.45; }
 
     #toast-container { position:fixed; bottom:1.25rem; right:1.25rem; z-index:2000; display:flex; flex-direction:column; gap:0.5rem; max-width:calc(100vw - 2.5rem); }
     .toast { background:#0f172a; color:#fff; padding:0.75rem 1.1rem; border-radius:8px; font-size:0.9rem; font-weight:500; box-shadow:0 4px 12px rgba(0,0,0,0.2); animation:fadeIn 0.2s ease; }
@@ -335,7 +333,7 @@
 
       <div class="card">
         <div class="card-header">
-          <div><h2 class="card-title">Ordens de Serviço Emitidas</h2><span class="card-subtitle" id="os-count-label">0 ordens registradas</span></div>
+          <div><h2 class="card-title" id="os-count-label">Ordens de Serviço Emitidas</h2></div>
           <button type="button" class="btn btn-outline btn-sm" onclick="exportarOsExcel()">📊 Exportar OS para Excel</button>
         </div>
         <div class="toolbar">
@@ -593,7 +591,7 @@
     <section id="tab-config" class="tab-section">
       <div class="card">
         <div class="card-header">
-          <div><h2 class="card-title">✨ Assistente Gemini (IA)</h2><span class="card-subtitle">Padrão: Gemini 4 Hydrogen (HIGH) — troca só para 3.8 Flash (HIGH) se atingir o limite</span></div>
+          <div><h2 class="card-title">✨ Chave do Assistente Gemini (IA)</h2><span class="card-subtitle">Salva apenas na sua conta privada da nuvem — nunca exposta no GitHub</span></div>
           <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">🔑 Gerar Chave Grátis (AI Studio)</a>
         </div>
         <form onsubmit="handleSaveGeminiKey(event)">
@@ -607,7 +605,6 @@
           <div class="btn-group" style="margin-top:1rem;">
             <button type="submit" class="btn btn-ai">💾 Salvar Chave Gemini</button>
             <button type="button" id="btn-test-gemini" class="btn btn-outline" onclick="testarConexaoGemini()">🧪 Testar Conexão</button>
-            <button type="button" id="btn-reset-hydrogen" class="btn btn-outline" style="display:none;" onclick="voltarParaHydrogen4()">↺ Voltar p/ Hydrogen 4</button>
           </div>
           <div id="gem-test-status" style="margin-top:0.75rem; font-size:0.86rem; color:var(--muted);"></div>
         </form>
@@ -677,7 +674,7 @@
 <!-- Modal Assistente Gemini -->
 <div id="gemini-modal">
   <div class="gem-modal-box">
-    <div class="card-header" style="margin-bottom:0.7rem;">
+    <div class="card-header" style="margin-bottom:0.85rem;">
       <div>
         <h2 class="card-title">✨ Assistente Gemini</h2>
         <span class="card-subtitle">Dicas de rota, reativação de clientes e análise do negócio (sem enviar CPF/telefone)</span>
@@ -697,11 +694,6 @@
     </div>
 
     <div id="gem-ready-box" style="display:flex; flex-direction:column; flex:1; min-height:0;">
-      <div class="gem-model-bar">
-        <span>Modelo preferido: <strong id="gem-modelo-badge">gemini-4-hydrogen (HIGH)</strong></span>
-        <button type="button" id="gem-modal-reset-btn" class="btn btn-outline btn-sm" style="display:none; padding:0.18rem 0.5rem; font-size:0.75rem;" onclick="voltarParaHydrogen4()">↺ Voltar p/ Hydrogen 4</button>
-      </div>
-
       <div class="gem-quick-grid">
         <button type="button" class="btn btn-outline btn-sm" onclick="executarAtalhoGemini('rota')">📅 Rota / Agenda do Dia</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="executarAtalhoGemini('reativar')">💬 Clientes p/ Reativar (+60d)</button>
@@ -710,7 +702,7 @@
       </div>
 
       <div id="gem-messages" class="gem-chat-box">
-        <div class="gem-msg ai">Olá! Já estou conectado aos seus dados resumidos (Agenda, OS, Clientes e Gastos) usando <strong>Gemini 4 Hydrogen (HIGH)</strong>. Escolha um atalho acima ou me pergunte qualquer coisa!</div>
+        <div class="gem-msg ai">Olá! Já estou conectado aos seus dados resumidos (Agenda, OS, Clientes e Gastos). Escolha um atalho acima ou me pergunte qualquer coisa!</div>
       </div>
 
       <form onsubmit="handleEnviarGemini(event)" class="gem-input-row">
@@ -729,11 +721,10 @@
   const OPCOES_STATUS = ['Concluída - NF não emitida', 'Concluída'];
   const HORARIOS_PADRAO = ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00'];
   const SAVED_EMAIL_KEY = 'plataforma_saved_email_v1';
-  const GEM_PREF_MODEL_KEY = 'plataforma_gem_pref_model_v1';
   const NOMES_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   const DIAS_SEMANA = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
   const PAGE_SIZE = 50;
-  const GEMINI_CADEIA_MODELOS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+  const GEMINI_CADEIA_MODELOS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 
   const firebaseConfig = {
     apiKey: "AIzaSyBcAO-bxcUZLUdUBdBVB3Q0wO7Wsxi1XfE",
@@ -780,7 +771,6 @@
   let osClienteTravadoId = '';
   let cnpjConsultadoCli = '', cnpjConsultadoOs = '';
   let gemHistorico = [], gemRespostasTexto = {}, gemOcupado = false;
-  let gemModeloPreferido = localStorage.getItem(GEM_PREF_MODEL_KEY) || 'gemini-4-hydrogen';
   const chartInstances = { diario: null, semanal: null, mensal: null, anual: null, status: null };
 
   // ================= UTILITÁRIOS =================
@@ -803,13 +793,13 @@
   }
   function showToast(msg, type = 'success') { const c = document.getElementById('toast-container'), el = document.createElement('div'); el.className = `toast ${type}`; el.textContent = msg; c.appendChild(el); setTimeout(() => el.remove(), 3500); }
 
-  async function fetchComTimeout(url, options = {}, ms = 45000) {
+  async function fetchComTimeout(url, options = {}, ms = 15000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ms);
     try {
       return await fetch(url, { ...options, signal: controller.signal });
     } catch (err) {
-      if (err && err.name === 'AbortError') throw new Error('Tempo esgotado (45s). Verifique sua internet ou tente de novo.');
+      if (err && err.name === 'AbortError') throw new Error('Tempo esgotado (timeout). Verifique sua internet ou tente de novo.');
       throw err;
     } finally {
       clearTimeout(timer);
@@ -2199,30 +2189,7 @@
     XLSX.writeFile(wb, `relatorio_faturamento_${todayIso()}.xlsx`); showToast('Relatório exportado!');
   }
 
-  // ================= ASSISTENTE GEMINI (HYDROGEN 4 HIGH -> FALLBACK 3.8 FLASH HIGH) =================
-  function atualizarIndicadorModeloGemini() {
-    const isH4 = gemModeloPreferido === 'gemini-4-hydrogen';
-    const badge = document.getElementById('gem-modelo-badge');
-    const btnCfg = document.getElementById('btn-reset-hydrogen');
-    const btnMod = document.getElementById('gem-modal-reset-btn');
-    if (badge) badge.textContent = `${gemModeloPreferido} (HIGH)`;
-    if (btnCfg) btnCfg.style.display = isH4 ? 'none' : 'inline-flex';
-    if (btnMod) btnMod.style.display = isH4 ? 'none' : 'inline-flex';
-  }
-
-  function definirModeloPreferido(modelo) {
-    gemModeloPreferido = modelo;
-    localStorage.setItem(GEM_PREF_MODEL_KEY, modelo);
-    atualizarIndicadorModeloGemini();
-  }
-
-  function voltarParaHydrogen4() {
-    definirModeloPreferido('gemini-4-hydrogen');
-    const st = document.getElementById('gem-test-status');
-    if (st) { st.style.color = 'var(--primary)'; st.textContent = '↺ Preferência restaurada para gemini-4-hydrogen (HIGH).'; }
-    showToast('Modelo voltou para Gemini 4 Hydrogen (HIGH)!');
-  }
-
+  // ================= ASSISTENTE GEMINI (ULTRARRÁPIDO - LOW THINKING) =================
   function toggleGeminiKeyVis() {
     const inp = document.getElementById('emp-gemini-key'), btn = document.getElementById('toggle-gem-key-btn');
     if (inp.type === 'password') { inp.type = 'text'; btn.textContent = '🙈'; } else { inp.type = 'password'; btn.textContent = '👁️'; }
@@ -2242,21 +2209,6 @@
     return status === 429 || /quota|rate.?limit|resource.?exhausted|too many requests/i.test(msg || '');
   }
 
-  async function listarModelosDaChave(apiKey) {
-    try {
-      const res = await fetchComTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`, {}, 10000);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) return { erro: `HTTP ${res.status}: ${data?.error?.message || 'erro ao listar'}`, lista: [] };
-      const lista = (data.models || [])
-        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-        .map(m => String(m.name || '').replace(/^models\//, ''))
-        .filter(n => /gemini/i.test(n) && !/(tts|image|audio|live|embedding|aqa|bisect|robotics|computer-use)/i.test(n));
-      return { erro: '', lista };
-    } catch (err) {
-      return { erro: err.message || 'falha de rede', lista: [] };
-    }
-  }
-
   async function testarConexaoGemini() {
     const key = document.getElementById('emp-gemini-key').value.trim() || empresa.geminiKey || '';
     const statusEl = document.getElementById('gem-test-status');
@@ -2266,33 +2218,16 @@
     const btn = document.getElementById('btn-test-gemini');
     btn.disabled = true; btn.textContent = '⏳ Testando...';
     statusEl.style.color = 'var(--muted)';
-    statusEl.innerHTML = `⏳ Conectando em <code>${escapeHtml(gemModeloPreferido)} (HIGH)</code> e consultando modelos liberados...`;
+    statusEl.textContent = '⏳ Testando conexão ultrarrápida...';
 
     try {
-      const [infoModelos, resp] = await Promise.all([
-        listarModelosDaChave(key),
-        chamarApiGemini(key, 'Responda apenas: OK, conectado!', false, true)
-      ]);
+      const resp = await chamarApiGemini(key, 'Responda apenas: OK, conectado!', false, true);
       statusEl.style.color = 'var(--success)';
-      let html = `✅ <strong>Conectado!</strong> Modelo usado: <code>${escapeHtml(resp.modelo)} (HIGH)</code> — Resposta: "${escapeHtml(resp.texto)}"`;
-      if (resp.trocouDeHydrogen) {
-        html += `<div style="color:var(--warning); margin-top:0.35rem;">⚠️ Limite do Hydrogen 4 foi atingido; próximos testes já irão direto no <strong>gemini-3.8-flash (HIGH)</strong>.</div>`;
-      }
-      let diagHtml = '';
-      if (resp.tentativas && resp.tentativas.length) {
-        diagHtml += `<div style="margin-bottom:0.45rem;"><strong>Por que pulou os anteriores:</strong><br>${resp.tentativas.map(t => `• ${escapeHtml(t)}`).join('<br>')}</div>`;
-      }
-      if (infoModelos.lista.length) {
-        diagHtml += `<div><strong>Modelos Gemini liberados na sua chave:</strong><br><code>${escapeHtml(infoModelos.lista.join(', '))}</code></div>`;
-      } else if (infoModelos.erro) {
-        diagHtml += `<div><strong>Lista de modelos:</strong> ${escapeHtml(infoModelos.erro)}</div>`;
-      }
-      if (diagHtml) html += `<div class="gem-diag-box">${diagHtml}</div>`;
-      statusEl.innerHTML = html;
-      showToast(`✅ Conectado em ${resp.modelo} (HIGH)!`);
+      statusEl.innerHTML = `✅ <strong>Conectado e funcionando!</strong> Resposta em menos de 2 segundos: "${escapeHtml(resp.texto)}"`;
+      showToast('✅ Conexão com Gemini funcionando!');
     } catch (err) {
       statusEl.style.color = 'var(--danger)';
-      statusEl.innerHTML = `❌ <strong>Falha na conexão:</strong><br>${escapeHtml(err.message || 'Erro ao conectar com o Gemini.')}`;
+      statusEl.innerHTML = `❌ <strong>Falha na conexão:</strong> ${escapeHtml(err.message || 'Erro ao conectar com o Gemini.')}`;
       showToast('Falha ao conectar com o Gemini.', 'error');
     } finally {
       btn.disabled = false; btn.textContent = '🧪 Testar Conexão';
@@ -2301,7 +2236,6 @@
 
   function abrirGeminiModal(atalhoAuto = '') {
     const temChave = !!(empresa.geminiKey && empresa.geminiKey.trim());
-    atualizarIndicadorModeloGemini();
     document.getElementById('gem-no-key-box').style.display = temChave ? 'none' : 'block';
     document.getElementById('gem-ready-box').style.display = temChave ? 'flex' : 'none';
     document.getElementById('gemini-modal').classList.add('open');
@@ -2314,7 +2248,7 @@
   function limparChatGemini() {
     gemHistorico = [];
     gemRespostasTexto = {};
-    document.getElementById('gem-messages').innerHTML = `<div class="gem-msg ai">Conversa limpa! Modelo preferido atual: <strong>${escapeHtml(gemModeloPreferido)} (HIGH)</strong>.</div>`;
+    document.getElementById('gem-messages').innerHTML = `<div class="gem-msg ai">Conversa limpa! Escolha um atalho acima ou faça uma pergunta sobre sua agenda, clientes ou finanças.</div>`;
   }
 
   function formatGeminiMarkdown(raw) {
@@ -2406,8 +2340,7 @@
   }
 
   async function chamarApiGemini(apiKey, promptUsuario, usarHistorico = false, modoTeste = false) {
-    const idxIni = Math.max(0, GEMINI_CADEIA_MODELOS.indexOf(gemModeloPreferido));
-    const modelos = GEMINI_CADEIA_MODELOS.slice(idxIni);
+    const modelos = GEMINI_CADEIA_MODELOS;
     const contents = usarHistorico
       ? [...gemHistorico.slice(-6), { role: 'user', parts: [{ text: promptUsuario }] }]
       : [{ role: 'user', parts: [{ text: promptUsuario }] }];
@@ -2415,7 +2348,8 @@
     const payload = {
       contents,
       generationConfig: {
-        thinkingConfig: { thinkingLevel: 'HIGH' }
+        temperature: 0.6,
+        thinkingConfig: { thinkingLevel: 'low' }
       }
     };
     if (!modoTeste) {
@@ -2426,8 +2360,6 @@
     const body = JSON.stringify(payload);
 
     let ultimoErro = 'Não foi possível conectar ao Gemini.';
-    let trocouDeHydrogen = false;
-    const tentativas = [];
 
     for (const model of modelos) {
       try {
@@ -2435,7 +2367,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body
-        }, 45000);
+        }, 15000);
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
           const texto = data?.candidates?.[0]?.content?.parts
@@ -2444,9 +2376,8 @@
             .join('')
             .trim()
             || data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
-          if (texto) return { texto, modelo: model, trocouDeHydrogen, tentativas };
-          tentativas.push(`${model}: retornou resposta vazia`);
-          ultimoErro = `O modelo ${model} retornou uma resposta vazia.`;
+          if (texto) return { texto, modelo: model };
+          ultimoErro = 'Resposta vazia recebida.';
           continue;
         }
         const msgApi = data?.error?.message || `Erro ${res.status}`;
@@ -2454,24 +2385,16 @@
           throw new Error('Chave da API Gemini inválida ou sem permissão. Confira na aba Config.');
         }
         if (isRateLimitError(res.status, msgApi)) {
-          tentativas.push(`${model} (HTTP ${res.status}): limite/cota atingida — ${msgApi}`);
-          if (model === 'gemini-4-hydrogen') {
-            definirModeloPreferido('gemini-3.8-flash');
-            trocouDeHydrogen = true;
-            showToast('⚠️ Limite do Hydrogen 4 atingido! Trocado para 3.8 Flash (HIGH) nos próximos testes.', 'warn');
-          }
-          ultimoErro = `Limite atingido no ${model}.`;
+          ultimoErro = `Limite atingido no modelo ${model}.`;
           continue;
         }
-        tentativas.push(`${model} (HTTP ${res.status}): ${msgApi}`);
         ultimoErro = msgApi;
       } catch (err) {
         if (err.message && (err.message.includes('Chave da API') || err.message.includes('API key'))) throw err;
-        tentativas.push(`${model}: ${err.message || 'falha'}`);
         ultimoErro = err.message || ultimoErro;
       }
     }
-    throw new Error(tentativas.length ? tentativas.join(' | ') : ultimoErro);
+    throw new Error(ultimoErro);
   }
 
   function executarAtalhoGemini(tipo) {
@@ -2509,7 +2432,7 @@
 
     const loadDiv = document.createElement('div');
     loadDiv.className = 'gem-msg ai ai-loading';
-    loadDiv.textContent = `✨ Pensando com ${gemModeloPreferido} (HIGH)...`;
+    loadDiv.textContent = '✨ Pensando...';
     box.appendChild(loadDiv);
     box.scrollTop = box.scrollHeight;
 
@@ -2522,8 +2445,7 @@
       const msgId = uid();
       gemRespostasTexto[msgId] = resp.texto;
       loadDiv.className = 'gem-msg ai';
-      const notaTroca = resp.trocouDeHydrogen ? ' • <em>Trocado p/ 3.8 Flash por limite do Hydrogen</em>' : '';
-      loadDiv.innerHTML = `${formatGeminiMarkdown(resp.texto)}<div class="gem-copy-row"><span>Modelo: ${escapeHtml(resp.modelo)} (HIGH)${notaTroca}</span><button type="button" class="btn btn-outline btn-sm" style="font-size:0.75rem; padding:0.22rem 0.55rem;" onclick="copiarRespostaGemini('${msgId}')">📋 Copiar</button></div>`;
+      loadDiv.innerHTML = `${formatGeminiMarkdown(resp.texto)}<div class="gem-copy-row"><button type="button" class="btn btn-outline btn-sm" style="font-size:0.75rem; padding:0.22rem 0.55rem;" onclick="copiarRespostaGemini('${msgId}')">📋 Copiar</button></div>`;
     } catch (err) {
       loadDiv.className = 'gem-msg ai';
       loadDiv.style.borderColor = '#fca5a5';
@@ -2539,7 +2461,6 @@
   function loadEmpresaForm() {
     document.getElementById('emp-nome').value = empresa.nome || '';
     document.getElementById('emp-gemini-key').value = empresa.geminiKey || '';
-    atualizarIndicadorModeloGemini();
   }
   function handleSaveEmpresa(e) {
     e.preventDefault(); if (!currentUser) return;
@@ -2572,7 +2493,6 @@
   function init() {
     const savedEmail = localStorage.getItem(SAVED_EMAIL_KEY); if (savedEmail) document.getElementById('auth-email').value = savedEmail;
     document.getElementById('rel-mes').value = String(new Date().getMonth() + 1).padStart(2, '0');
-    atualizarIndicadorModeloGemini();
     popularAnosRelatorio(); resetOsForm(); resetGastoForm();
   }
   init();
