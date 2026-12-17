@@ -271,7 +271,13 @@
 
             <div class="grid">
               <div class="form-group"><label for="os-cli-nome">Nome do Cliente</label><input type="text" id="os-cli-nome" placeholder="Nome completo ou empresa" oninput="verificarClienteExistenteOs()" /></div>
-              <div class="form-group"><label for="os-cli-cpfcnpj">CPF / CNPJ</label><input type="text" id="os-cli-cpfcnpj" placeholder="000.000.000-00" oninput="verificarClienteExistenteOs()" /></div>
+              <div class="form-group">
+                <label for="os-cli-cpfcnpj">CPF / CNPJ</label>
+                <div style="display:flex; gap:0.4rem; align-items:center;">
+                  <input type="text" id="os-cli-cpfcnpj" style="flex:1; min-width:0;" placeholder="CPF ou CNPJ (preenche só)" oninput="onOsCpfCnpjInput()" />
+                  <button type="button" id="btn-busca-cnpj-os" class="btn btn-primary btn-sm" style="white-space:nowrap;" onclick="buscarDadosCnpj('os', true)" title="Puxar todos os dados do CNPJ na Receita">🔍 CNPJ</button>
+                </div>
+              </div>
               <div class="form-group"><label for="os-cli-telefone">Telefone</label><input type="text" id="os-cli-telefone" placeholder="(00) 00000-0000" /></div>
               <div class="form-group"><label for="os-cli-endereco">Endereço</label><input type="text" id="os-cli-endereco" placeholder="Rua, número, bairro" /></div>
               <div class="form-group"><label for="os-cli-cidade">Cidade</label><input type="text" id="os-cli-cidade" placeholder="Ex: Caxias do Sul" /></div>
@@ -437,14 +443,20 @@
     <section id="tab-clientes" class="tab-section">
       <div class="card">
         <div class="card-header">
-          <div><h2 class="card-title" id="cli-form-title">Cadastrar Cliente</h2><span class="card-subtitle">Nenhuma informação é obrigatória — preencha apenas o que desejar</span></div>
+          <div><h2 class="card-title" id="cli-form-title">Cadastrar Cliente</h2><span class="card-subtitle">Digite um CNPJ para preencher tudo sozinho, ou preencha manualmente</span></div>
           <button type="button" class="btn btn-outline btn-sm" onclick="resetClienteForm()">Limpar Campos</button>
         </div>
         <form id="cliente-form" onsubmit="handleSaveCliente(event)">
           <input type="hidden" id="cli-edit-id" />
           <div class="grid">
+            <div class="form-group">
+              <label for="cli-cpfcnpj">CPF / CNPJ</label>
+              <div style="display:flex; gap:0.4rem; align-items:center;">
+                <input type="text" id="cli-cpfcnpj" style="flex:1; min-width:0;" placeholder="CPF ou CNPJ (puxa dados só)" oninput="onCliCpfCnpjInput()" />
+                <button type="button" id="btn-busca-cnpj-cli" class="btn btn-primary btn-sm" style="white-space:nowrap;" onclick="buscarDadosCnpj('cli', true)" title="Puxar todos os dados do CNPJ na Receita">🔍 CNPJ</button>
+              </div>
+            </div>
             <div class="form-group"><label for="cli-nome">Nome</label><input type="text" id="cli-nome" placeholder="Nome completo ou Razão Social" /></div>
-            <div class="form-group"><label for="cli-cpfcnpj">CPF / CNPJ</label><input type="text" id="cli-cpfcnpj" placeholder="000.000.000-00 ou 00.000.000/0001-00" /></div>
             <div class="form-group"><label for="cli-telefone">Telefone</label><input type="text" id="cli-telefone" placeholder="(00) 00000-0000" /></div>
             <div class="form-group"><label for="cli-endereco">Endereço</label><input type="text" id="cli-endereco" placeholder="Rua, número, bairro" /></div>
             <div class="form-group"><label for="cli-cidade">Cidade</label><input type="text" id="cli-cidade" placeholder="Ex: São Paulo" /></div>
@@ -666,6 +678,7 @@
   let unsubClientes = null, unsubOrdens = null, unsubAgenda = null, unsubGastos = null, unsubEmpresa = null;
   let agMesAtual = new Date().getMonth(), agAnoAtual = new Date().getFullYear(), agDiaSel = toIsoDate(new Date());
   let osNumeroSugerido = '';
+  let cnpjConsultadoCli = '', cnpjConsultadoOs = '';
   const chartInstances = { diario: null, semanal: null, mensal: null, anual: null, status: null };
 
   // ================= UTILITÁRIOS =================
@@ -687,6 +700,166 @@
     return Math.round((h0 - dt) / 86400000);
   }
   function showToast(msg, type = 'success') { const c = document.getElementById('toast-container'), el = document.createElement('div'); el.className = `toast ${type}`; el.textContent = msg; c.appendChild(el); setTimeout(() => el.remove(), 3500); }
+
+  // ================= CONSULTA GRATUITA DE CNPJ (BRASILAPI + MINHA RECEITA) =================
+  function validarCnpj(cnpj) {
+    const d = onlyDigits(cnpj);
+    if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
+    const calc = (base, pesos) => {
+      let s = 0;
+      for (let i = 0; i < pesos.length; i++) s += Number(base[i]) * pesos[i];
+      const r = s % 11;
+      return r < 2 ? 0 : 11 - r;
+    };
+    const d1 = calc(d, [5,4,3,2,9,8,7,6,5,4,3,2]);
+    const d2 = calc(d, [6,5,4,3,2,9,8,7,6,5,4,3,2]);
+    return d1 === Number(d[12]) && d2 === Number(d[13]);
+  }
+
+  function formatarCnpj(d) {
+    const c = onlyDigits(d);
+    return c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : d;
+  }
+
+  function formatarTelefoneBr(tel) {
+    const d = onlyDigits(tel);
+    if (d.length === 11) return d.replace(/^(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3');
+    if (d.length === 10) return d.replace(/^(\d{2})(\d{4})(\d{4})$/, '($1) $2-$3');
+    return tel ? String(tel).trim() : '';
+  }
+
+  function titleCaseBr(str) {
+    if (!str) return '';
+    const minusculas = new Set(['da','de','do','das','dos','e','em','na','no','nas','nos','com','para','por']);
+    const siglas = new Set(['me','epp','ltda','sa','s/a','s.a','ei','eireli','ii','iii']);
+    return String(str).trim().toLowerCase().split(/\s+/).map((w, idx) => {
+      if (siglas.has(w)) return w.toUpperCase();
+      if (idx > 0 && minusculas.has(w)) return w;
+      return w.charAt(0).toUpperCase() + w.slice(1);
+    }).join(' ');
+  }
+
+  function extrairDadosCnpj(d, cnpjDig) {
+    const razao = titleCaseBr(d.razao_social || '');
+    const fantasia = titleCaseBr(d.nome_fantasia || '');
+    let nome = razao;
+    if (fantasia && normText(fantasia) !== normText(razao)) {
+      nome = razao ? `${fantasia} (${razao})` : fantasia;
+    }
+    const tipoLog = d.descricao_tipo_de_logradouro ? String(d.descricao_tipo_de_logradouro).trim() : '';
+    let rua = String(d.logradouro || '').trim();
+    if (tipoLog && rua && !normText(rua).startsWith(normText(tipoLog))) {
+      rua = `${tipoLog} ${rua}`;
+    }
+    const ruaFmt = titleCaseBr(rua);
+    const num = String(d.numero || '').trim();
+    const comp = titleCaseBr(String(d.complemento || '').trim());
+    const bairro = titleCaseBr(String(d.bairro || '').trim());
+    const enderecoParts = [];
+    if (ruaFmt) enderecoParts.push(num ? `${ruaFmt}, ${num}` : ruaFmt);
+    if (comp) enderecoParts.push(comp);
+    if (bairro) enderecoParts.push(bairro);
+
+    return {
+      cpfCnpj: formatarCnpj(cnpjDig),
+      nome,
+      telefone: formatarTelefoneBr(d.ddd_telefone_1 || d.ddd_telefone_2 || ''),
+      endereco: enderecoParts.join(' - '),
+      cidade: titleCaseBr(d.municipio || ''),
+      estado: String(d.uf || '').trim().toUpperCase(),
+      situacao: String(d.descricao_situacao_cadastral || '').trim()
+    };
+  }
+
+  async function consultarCnpjReceita(cnpjDig) {
+    const urls = [
+      `https://brasilapi.com.br/api/cnpj/v1/${cnpjDig}`,
+      `https://minhareceita.org/${cnpjDig}`
+    ];
+    for (const url of urls) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          const json = await res.json();
+          if (json && (json.razao_social || json.cnpj)) return extrairDadosCnpj(json, cnpjDig);
+        }
+      } catch {}
+    }
+    return null;
+  }
+
+  async function buscarDadosCnpj(origem, manual = false) {
+    const isOs = origem === 'os';
+    const inpCpf = document.getElementById(isOs ? 'os-cli-cpfcnpj' : 'cli-cpfcnpj');
+    const btn = document.getElementById(isOs ? 'btn-busca-cnpj-os' : 'btn-busca-cnpj-cli');
+    const dig = onlyDigits(inpCpf.value);
+
+    if (dig.length !== 14) {
+      if (manual) showToast('Digite os 14 números de um CNPJ para buscar.', 'warn');
+      return;
+    }
+    if (!validarCnpj(dig)) {
+      if (manual) showToast('CNPJ inválido. Confira os números digitados.', 'error');
+      return;
+    }
+    if (!navigator.onLine) {
+      if (manual) showToast('Sem internet para consultar CNPJ na Receita.', 'error');
+      return;
+    }
+
+    if (isOs) cnpjConsultadoOs = dig; else cnpjConsultadoCli = dig;
+    const origTxt = btn.textContent;
+    btn.disabled = true; btn.textContent = '⏳';
+
+    try {
+      const dados = await consultarCnpjReceita(dig);
+      if (!dados) {
+        showToast('CNPJ não encontrado ou serviço da Receita indisponível no momento.', 'error');
+        return;
+      }
+      if (isOs) {
+        document.getElementById('os-cli-cpfcnpj').value = dados.cpfCnpj;
+        document.getElementById('os-cli-nome').value = dados.nome;
+        document.getElementById('os-cli-telefone').value = dados.telefone;
+        document.getElementById('os-cli-endereco').value = dados.endereco;
+        document.getElementById('os-cli-cidade').value = dados.cidade;
+        document.getElementById('os-cli-estado').value = dados.estado;
+        verificarClienteExistenteOs();
+      } else {
+        document.getElementById('cli-cpfcnpj').value = dados.cpfCnpj;
+        document.getElementById('cli-nome').value = dados.nome;
+        document.getElementById('cli-telefone').value = dados.telefone;
+        document.getElementById('cli-endereco').value = dados.endereco;
+        document.getElementById('cli-cidade').value = dados.cidade;
+        document.getElementById('cli-estado').value = dados.estado;
+      }
+      const sit = dados.situacao.toUpperCase();
+      if (sit && sit !== 'ATIVA') showToast(`⚠️ CNPJ carregado, mas situação: ${dados.situacao}`, 'warn');
+      else showToast('✅ Todos os dados do CNPJ foram preenchidos!');
+    } finally {
+      btn.disabled = false; btn.textContent = origTxt;
+    }
+  }
+
+  function onOsCpfCnpjInput() {
+    verificarClienteExistenteOs();
+    const val = document.getElementById('os-cli-cpfcnpj').value;
+    const dig = onlyDigits(val);
+    if (dig.length === 14 && validarCnpj(dig) && dig !== cnpjConsultadoOs && navigator.onLine) {
+      if (!encontrarClienteCorrespondente('', val)) buscarDadosCnpj('os', false);
+    } else if (dig.length < 14) {
+      cnpjConsultadoOs = '';
+    }
+  }
+
+  function onCliCpfCnpjInput() {
+    const dig = onlyDigits(document.getElementById('cli-cpfcnpj').value);
+    if (dig.length === 14 && validarCnpj(dig) && dig !== cnpjConsultadoCli && navigator.onLine) {
+      if (!document.getElementById('cli-edit-id').value) buscarDadosCnpj('cli', false);
+    } else if (dig.length < 14) {
+      cnpjConsultadoCli = '';
+    }
+  }
 
   function copiarCpfOs(osId) {
     const o = ordens.find(x => x.id === osId);
@@ -895,6 +1068,7 @@
     document.getElementById('cli-nome').value = c.nome || ''; document.getElementById('cli-cpfcnpj').value = c.cpfCnpj || '';
     document.getElementById('cli-telefone').value = c.telefone || ''; document.getElementById('cli-endereco').value = c.endereco || '';
     document.getElementById('cli-cidade').value = c.cidade || ''; document.getElementById('cli-estado').value = c.estado || '';
+    cnpjConsultadoCli = onlyDigits(c.cpfCnpj);
     document.getElementById('cli-form-title').textContent = 'Editar Cliente'; document.getElementById('cli-submit-btn').textContent = '💾 Atualizar Cliente';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -907,6 +1081,7 @@
 
   function resetClienteForm() {
     document.getElementById('cliente-form').reset(); document.getElementById('cli-edit-id').value = '';
+    cnpjConsultadoCli = '';
     document.getElementById('cli-form-title').textContent = 'Cadastrar Cliente'; document.getElementById('cli-submit-btn').textContent = '💾 Salvar Cliente';
   }
 
@@ -992,9 +1167,10 @@
   function buscarClientesOs() {
     const qRaw = document.getElementById('os-cli-busca').value.trim(), box = document.getElementById('os-cli-resultados');
     if (!qRaw) { box.classList.remove('open'); box.innerHTML = ''; return; }
-    const enc = filtrarClientesRapido(qRaw);
+    const enc = filtrarClientesRapido(qRaw), digits = onlyDigits(qRaw);
+    const ehCnpjValido = digits.length === 14 && validarCnpj(digits);
     box.innerHTML = !enc.length
-      ? `<div class="cli-result-item" onclick="usarBuscaComoNovoCliente()"><span class="cli-result-name" style="color:#9a3412;">🆕 Nenhum cliente encontrado para "${escapeHtml(qRaw)}"</span><span class="cli-result-meta">Toque aqui para preencher como novo cliente</span></div>`
+      ? `<div class="cli-result-item" onclick="usarBuscaComoNovoCliente()"><span class="cli-result-name" style="color:#9a3412;">${ehCnpjValido ? `🔍 Buscar CNPJ ${escapeHtml(formatarCnpj(digits))} na Receita` : `🆕 Nenhum cliente encontrado para "${escapeHtml(qRaw)}"`}</span><span class="cli-result-meta">${ehCnpjValido ? 'Toque para preencher todos os dados do CNPJ automaticamente' : 'Toque aqui para preencher como novo cliente'}</span></div>`
       : enc.map(c => `<div class="cli-result-item" onclick="aplicarClienteNaOs('${c.id}')"><span class="cli-result-name">${escapeHtml(c.nome)||'(Sem nome)'}</span><span class="cli-result-meta">${escapeHtml([c.cpfCnpj,c.telefone,c.cidade,c.estado].filter(Boolean).join(' • ')||'Sem dados')}</span></div>`).join('');
     box.classList.add('open');
   }
@@ -1002,9 +1178,21 @@
   function usarBuscaComoNovoCliente() {
     const qRaw = document.getElementById('os-cli-busca').value.trim(), digits = onlyDigits(qRaw);
     document.getElementById('os-cli-resultados').classList.remove('open'); document.getElementById('os-cliente-id').value = '';
-    if (digits.length >= 5 && digits.length >= qRaw.replace(/[\.\-\/\s]/g, '').length) { document.getElementById('os-cli-cpfcnpj').value = qRaw; document.getElementById('os-cli-nome').focus(); }
-    else { document.getElementById('os-cli-nome').value = qRaw; document.getElementById('os-cli-cpfcnpj').focus(); }
-    document.getElementById('os-cli-busca').value = ''; verificarClienteExistenteOs();
+    if (digits.length >= 5 && digits.length >= qRaw.replace(/[\.\-\/\s]/g, '').length) {
+      document.getElementById('os-cli-cpfcnpj').value = qRaw;
+      document.getElementById('os-cli-busca').value = '';
+      if (digits.length === 14 && validarCnpj(digits) && navigator.onLine) {
+        buscarDadosCnpj('os', true);
+      } else {
+        document.getElementById('os-cli-nome').focus();
+        verificarClienteExistenteOs();
+      }
+    } else {
+      document.getElementById('os-cli-nome').value = qRaw;
+      document.getElementById('os-cli-busca').value = '';
+      document.getElementById('os-cli-cpfcnpj').focus();
+      verificarClienteExistenteOs();
+    }
   }
 
   function aplicarClienteNaOs(id) {
@@ -1017,12 +1205,14 @@
     document.getElementById('os-cli-cidade').value = c.cidade || '';
     document.getElementById('os-cli-estado').value = c.estado || '';
     document.getElementById('os-cli-busca').value = '';
+    cnpjConsultadoOs = onlyDigits(c.cpfCnpj);
     document.getElementById('os-cli-resultados').classList.remove('open');
     verificarClienteExistenteOs();
   }
 
   function limparClienteDaOs() {
     ['os-cliente-id','os-cli-busca','os-cli-nome','os-cli-cpfcnpj','os-cli-telefone','os-cli-endereco','os-cli-cidade','os-cli-estado'].forEach(id => document.getElementById(id).value = '');
+    cnpjConsultadoOs = '';
     document.getElementById('os-cli-resultados').classList.remove('open'); verificarClienteExistenteOs();
   }
 
@@ -1218,6 +1408,7 @@
   function resetOsForm() {
     document.getElementById('os-form').reset();
     ['os-edit-id','os-cliente-id','os-cli-busca','os-cli-cidade','os-cli-estado'].forEach(id => document.getElementById(id).value = '');
+    cnpjConsultadoOs = '';
     document.getElementById('os-cli-resultados').classList.remove('open');
     osNumeroSugerido = proximoNumeroOs();
     document.getElementById('os-numero').value = osNumeroSugerido;
@@ -1235,6 +1426,7 @@
     document.getElementById('os-cli-endereco').value = o.cliente?.endereco || '';
     document.getElementById('os-cli-cidade').value = o.cliente?.cidade || '';
     document.getElementById('os-cli-estado').value = o.cliente?.estado || '';
+    cnpjConsultadoOs = onlyDigits(o.cliente?.cpfCnpj);
     document.getElementById('os-desconto').value = (o.desconto || 0).toFixed(2).replace('.', ','); document.getElementById('os-obs').value = o.observacoes || '';
     osItens = (o.itens && o.itens.length) ? o.itens.map(i => ({ id:uid(), produto:i.produto||OPCOES_SERVICO[0], qtd:i.qtd, valorUnit:Number(i.valorUnit||0).toFixed(2).replace('.', ',') })) : [{ id:uid(), produto:OPCOES_SERVICO[0], qtd:1, valorUnit:'' }];
     document.getElementById('os-form-title').textContent = `Editando ${o.numero}`;
