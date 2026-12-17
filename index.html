@@ -183,11 +183,13 @@
     .ag-info { flex:1; min-width:180px; }
     .ag-name { font-weight:700; font-size:0.94rem; display:flex; align-items:center; flex-wrap:wrap; gap:0.25rem; }
     .ag-meta { font-size:0.82rem; color:var(--muted); margin-top:0.2rem; }
-    #agenda-modal, #gemini-modal, #campanha-modal { display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:1000; padding:1rem; overflow-y:auto; align-items:center; justify-content:center; }
-    #agenda-modal.open, #gemini-modal.open, #campanha-modal.open { display:flex; }
+
+    /* Modais */
+    #agenda-modal, #gemini-modal, #campanha-modal, #bulk-ia-modal { display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:1000; padding:1rem; overflow-y:auto; align-items:center; justify-content:center; }
+    #agenda-modal.open, #gemini-modal.open, #campanha-modal.open, #bulk-ia-modal.open { display:flex; }
     .ag-modal-box { background:#fff; width:100%; max-width:520px; border-radius:14px; padding:1.35rem; box-shadow:0 20px 45px rgba(0,0,0,0.3); }
 
-    /* Modais Gemini & Campanha */
+    /* Gemini & Campanha & Bulk IA */
     .gem-modal-box { background:#fff; width:100%; max-width:650px; border-radius:16px; padding:1.35rem; box-shadow:0 22px 50px rgba(0,0,0,0.35); display:flex; flex-direction:column; max-height:90vh; }
     .gem-quick-grid { display:flex; flex-wrap:wrap; gap:0.45rem; margin-bottom:0.85rem; }
     .gem-chat-box { flex:1; min-height:200px; max-height:50vh; overflow-y:auto; background:#f8fafc; border:1px solid var(--border-light); border-radius:10px; padding:0.85rem; display:flex; flex-direction:column; gap:0.75rem; margin-bottom:0.85rem; }
@@ -199,7 +201,7 @@
     .gem-input-row { display:flex; gap:0.5rem; align-items:flex-end; }
     .gem-input-row textarea { min-height:46px; max-height:120px; flex:1; }
 
-    /* Estilos da Central de Campanhas */
+    /* Campanha WhatsApp */
     .camp-box { background:#fff; width:100%; max-width:680px; border-radius:16px; padding:1.35rem; box-shadow:0 22px 50px rgba(0,0,0,0.35); max-height:92vh; display:flex; flex-direction:column; }
     .camp-progress-wrap { background:#e2e8f0; height:10px; border-radius:999px; overflow:hidden; margin:0.6rem 0 1rem; }
     .camp-progress-bar { height:100%; background:linear-gradient(90deg, #16a34a, #2563eb); width:0%; transition:width 0.25s ease; }
@@ -211,6 +213,13 @@
     .camp-btn-enviar-big { background:#16a34a; color:#fff; font-size:1.05rem; font-weight:800; padding:0.85rem 1.25rem; border-radius:10px; border:none; width:100%; display:flex; align-items:center; justify-content:center; gap:0.5rem; cursor:pointer; box-shadow:0 4px 14px rgba(22,163,74,0.35); transition:all 0.15s; }
     .camp-btn-enviar-big:hover { background:#15803d; transform:translateY(-1px); }
     .camp-pause-alert { background:#ffedd5; border:1px solid #fdba74; color:#9a3412; border-radius:10px; padding:0.85rem 1rem; margin-bottom:0.85rem; font-size:0.88rem; display:flex; flex-direction:column; gap:0.4rem; }
+
+    /* Bulk IA Update */
+    .bulk-box { background:#fff; width:100%; max-width:760px; border-radius:16px; padding:1.35rem; box-shadow:0 22px 50px rgba(0,0,0,0.35); max-height:92vh; display:flex; flex-direction:column; }
+    .bulk-diff-item { margin-bottom:0.25rem; font-size:0.83rem; }
+    .bulk-diff-item strong { color:var(--text); }
+    .bulk-diff-item em { color:var(--muted); text-decoration:line-through; font-style:normal; margin-right:4px; }
+    .bulk-diff-item span.novo { color:var(--success); font-weight:700; }
 
     #toast-container { position:fixed; bottom:1.25rem; right:1.25rem; z-index:2000; display:flex; flex-direction:column; gap:0.5rem; max-width:calc(100vw - 2.5rem); }
     .toast { background:#0f172a; color:#fff; padding:0.75rem 1.1rem; border-radius:8px; font-size:0.9rem; font-weight:500; box-shadow:0 4px 12px rgba(0,0,0,0.2); animation:fadeIn 0.2s ease; }
@@ -508,6 +517,7 @@
           <div><h2 class="card-title">Clientes Cadastrados</h2><span class="card-subtitle" id="cli-count-label">0 clientes cadastrados</span></div>
           <div class="btn-group">
             <button type="button" class="btn btn-ai btn-sm" onclick="abrirModalCampanha()">📢 Campanha WhatsApp</button>
+            <button type="button" class="btn btn-ai btn-sm" style="background:linear-gradient(135deg,#7c3aed 0%,#be185d 100%);" onclick="abrirModalBulkIa()">🤖 Atualizar c/ IA</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="baixarModeloExcel()">📄 Baixar Modelo</button>
             <label class="btn btn-primary btn-sm" style="margin:0;">📥 Importar Excel<input type="file" id="excel-import-input" accept=".xlsx,.xls,.csv" style="display:none;" onchange="importarClientesExcel(event)" /></label>
             <button type="button" class="btn btn-success btn-sm" onclick="exportarClientesExcel()">📤 Exportar Excel</button>
@@ -823,6 +833,62 @@
   </div>
 </div>
 
+<!-- Modal Atualização de Cadastros em Lote com IA -->
+<div id="bulk-ia-modal">
+  <div class="bulk-box">
+    <div class="card-header" style="margin-bottom:0.75rem;">
+      <div>
+        <h2 class="card-title">🤖 Atualização de Cadastros com IA</h2>
+        <span class="card-subtitle">Cole anotações com CPF/CNPJ e a IA atualiza endereço, cidade, insta ou telefone</span>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" onclick="fecharModalBulkIa()">✕</button>
+    </div>
+
+    <!-- Etapa 1: Entrada do texto bruto -->
+    <div id="bulk-etapa-input" style="overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:0.75rem;">
+      <div class="form-group">
+        <label for="bulk-texto-anotacoes">Cole suas anotações ou mensagens com os dados novos:</label>
+        <textarea id="bulk-texto-anotacoes" style="min-height:160px; font-size:0.9rem;" placeholder="Exemplo:
+CPF 123.456.789-00 mudou para Rua Nova 120, Porto Alegre, insta @novoinsta
+04567891234 agora mora em Florianópolis, tel 48999998888 e insta @barbearia_sul
+CNPJ 12.345.678/0001-90 tá na Av Central 400 em Palhoça"></textarea>
+        <span style="font-size:0.78rem; color:var(--muted);">A IA localiza cada cliente pelo CPF/CNPJ (chave única) e extrai apenas o que foi alterado, sem apagar os outros dados dele.</span>
+      </div>
+      <div class="btn-group" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-outline" onclick="fecharModalBulkIa()">Cancelar</button>
+        <button type="button" id="bulk-btn-processar" class="btn btn-ai" onclick="processarAnotacoesBulkIa()">✨ Analisar com IA e Ver Conferência</button>
+      </div>
+    </div>
+
+    <!-- Etapa 2: Tabela de Conferência (Antes vs Depois) -->
+    <div id="bulk-etapa-revisao" style="display:none; overflow-y:auto; flex:1; flex-direction:column; gap:0.75rem;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span id="bulk-resumo-contagem" style="font-size:0.9rem; font-weight:700; color:var(--text);">Conferência das Alterações</span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="voltarParaInputBulkIa()">✏️ Editar Texto</button>
+      </div>
+
+      <div class="table-wrapper" style="max-height:46vh; overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Cliente Cadastrado</th>
+              <th>CPF / CNPJ</th>
+              <th>Campos que Serão Atualizados</th>
+              <th style="text-align:right;">Status</th>
+            </tr>
+          </thead>
+          <tbody id="bulk-tabela-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="btn-group" style="justify-content:flex-end; margin-top:auto; padding-top:0.5rem; border-top:1px solid var(--border-light);">
+        <button type="button" class="btn btn-outline" onclick="fecharModalBulkIa()">Cancelar</button>
+        <button type="button" id="bulk-btn-gravar" class="btn btn-success" onclick="confirmarGravacaoBulkIa()">💾 Confirmar e Gravar no Banco</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="toast-container"></div>
 
 <script>
@@ -872,6 +938,7 @@
   let cnpjConsultadoCli = '', cnpjConsultadoOs = '';
   let gemHistorico = [], gemRespostasTexto = {}, gemOcupado = false;
   let campanhaFila = [], campanhaIndex = 0, campanhaContadorEnvios = 0;
+  let bulkIaAlteracoes = [];
   const chartInstances = { diario: null, semanal: null, mensal: null, anual: null, status: null };
 
   // ================= UTILITÁRIOS =================
@@ -1288,12 +1355,13 @@
     e.preventDefault(); if (!currentUser) return;
     const editId = document.getElementById('cli-edit-id').value, id = editId || uid();
     const existente = editId ? clientes.find(c => c.id === editId) : null;
+    const cidRaw = document.getElementById('cli-cidade').value.trim();
     const dados = {
       id, nome: document.getElementById('cli-nome').value.trim(), cpfCnpj: document.getElementById('cli-cpfcnpj').value.trim(),
       telefone: document.getElementById('cli-telefone').value.trim(),
       instagram: document.getElementById('cli-instagram').value.trim(),
       endereco: document.getElementById('cli-endereco').value.trim(),
-      cidade: document.getElementById('cli-cidade').value.trim(), estado: document.getElementById('cli-estado').value.trim().toUpperCase(),
+      cidade: titleCaseBr(cidRaw), estado: document.getElementById('cli-estado').value.trim().toUpperCase(),
       criadoEm: existente?.criadoEm || Date.now()
     };
     userRef().collection('clientes').doc(id).set(dados).catch(() => showToast('Erro ao sincronizar cliente.', 'error'));
@@ -1546,7 +1614,7 @@
       telefone: document.getElementById('os-cli-telefone').value.trim(),
       instagram: document.getElementById('os-cli-instagram').value.trim(),
       endereco: document.getElementById('os-cli-endereco').value.trim(),
-      cidade: document.getElementById('os-cli-cidade').value.trim(),
+      cidade: titleCaseBr(document.getElementById('os-cli-cidade').value.trim()),
       estado: document.getElementById('os-cli-estado').value.trim().toUpperCase()
     };
     let mudou = false;
@@ -1577,7 +1645,7 @@
     const nome = document.getElementById('os-cli-nome').value.trim(), cpfCnpj = document.getElementById('os-cli-cpfcnpj').value.trim();
     const telefone = document.getElementById('os-cli-telefone').value.trim(), instagram = document.getElementById('os-cli-instagram').value.trim();
     const endereco = document.getElementById('os-cli-endereco').value.trim();
-    const cidade = document.getElementById('os-cli-cidade').value.trim(), estado = document.getElementById('os-cli-estado').value.trim().toUpperCase();
+    const cidade = titleCaseBr(document.getElementById('os-cli-cidade').value.trim()), estado = document.getElementById('os-cli-estado').value.trim().toUpperCase();
 
     if (!nome && !cpfCnpj && !telefone && !instagram && !endereco && !cidade && !estado) {
       if (!silencioso) showToast('Preencha algum dado antes de salvar.', 'error');
@@ -1636,7 +1704,7 @@
         const novos = [], baseTime = Date.now();
         rows.forEach((row, idx) => {
           const m = {}; Object.keys(row).forEach(k => m[normalizarChave(k)] = String(row[k]??'').trim());
-          const cli = { id:uid()+idx, nome:m.nome||m.cliente||m.nomecompleto||m.razaosocial||'', cpfCnpj:m.cpfcnpj||m.cpf||m.cnpj||m.documento||'', telefone:m.telefone||m.tel||m.celular||m.whatsapp||m.fone||'', instagram:m.instagram||m.insta||m.ig||'', endereco:m.endereco||m.rua||m.logradouro||'', cidade:m.cidade||m.municipio||'', estado:m.estado||m.uf||'', criadoEm:baseTime+idx };
+          const cli = { id:uid()+idx, nome:m.nome||m.cliente||m.nomecompleto||m.razaosocial||'', cpfCnpj:m.cpfcnpj||m.cpf||m.cnpj||m.documento||'', telefone:m.telefone||m.tel||m.celular||m.whatsapp||m.fone||'', instagram:m.instagram||m.insta||m.ig||'', endereco:m.endereco||m.rua||m.logradouro||'', cidade:titleCaseBr(m.cidade||m.municipio||''), estado:m.estado||m.uf||'', criadoEm:baseTime+idx };
           if (['nome','cpfCnpj','telefone','instagram','endereco','cidade','estado'].some(k => cli[k] !== '')) novos.push(cli);
         });
         if (!novos.length) showToast('Nenhum dado válido.', 'error');
@@ -1727,7 +1795,7 @@
         telefone: document.getElementById('os-cli-telefone').value.trim(),
         instagram: document.getElementById('os-cli-instagram').value.trim(),
         endereco: document.getElementById('os-cli-endereco').value.trim(),
-        cidade: document.getElementById('os-cli-cidade').value.trim(),
+        cidade: titleCaseBr(document.getElementById('os-cli-cidade').value.trim()),
         estado: document.getElementById('os-cli-estado').value.trim().toUpperCase()
       },
       itens: osItens.map(i => ({ produto:i.produto||OPCOES_SERVICO[0], qtd:Number(i.qtd)||1, valorUnit:parseMoney(i.valorUnit) })),
@@ -2579,22 +2647,29 @@
 
   function carregarCidadesFiltroCampanha() {
     const sel = document.getElementById('camp-filtro-cidade');
-    const cidadesSet = new Set();
+    const cidadesMap = new Map(); // normKey -> { label, count }
     clientes.forEach(c => {
-      const cid = String(c.cidade || '').trim();
-      if (cid) cidadesSet.add(cid);
+      const raw = String(c.cidade || '').trim();
+      if (!raw) return;
+      const norm = normText(raw);
+      if (!cidadesMap.has(norm)) {
+        cidadesMap.set(norm, { label: titleCaseBr(raw), norm, count: 0 });
+      }
+      if (onlyDigits(c.telefone).length >= 10) {
+        cidadesMap.get(norm).count++;
+      }
     });
-    const listaCidades = Array.from(cidadesSet).sort();
-    sel.innerHTML = `<option value="">Todas as Cidades (${listaCidades.length} cadastradas)</option>` +
-      listaCidades.map(cid => `<option value="${escapeHtml(cid)}">${escapeHtml(cid)}</option>`).join('');
+    const lista = Array.from(cidadesMap.values()).sort((a,b) => a.label.localeCompare(b.label));
+    sel.innerHTML = `<option value="">Todas as Cidades (${lista.length} regiões)</option>` +
+      lista.map(item => `<option value="${escapeHtml(item.norm)}">${escapeHtml(item.label)} (${item.count} com Whats)</option>`).join('');
   }
 
   function obterClientesElegiveisCampanha() {
-    const cidadeSel = normText(document.getElementById('camp-filtro-cidade').value);
+    const cidadeNorm = document.getElementById('camp-filtro-cidade').value;
     return clientes.filter(c => {
       const dig = onlyDigits(c.telefone);
       if (dig.length < 10) return false;
-      if (cidadeSel && normText(c.cidade) !== cidadeSel) return false;
+      if (cidadeNorm && normText(c.cidade) !== cidadeNorm) return false;
       return true;
     });
   }
@@ -2693,7 +2768,6 @@
 
     const key = (empresa.geminiKey || '').trim();
     if (key && navigator.onLine) {
-      // Divide em lotes de 15 clientes por chamada para não bater rate limits
       const TAMANHO_LOTE = 15;
       for (let i = 0; i < campanhaFila.length; i += TAMANHO_LOTE) {
         const fatia = campanhaFila.slice(i, i + TAMANHO_LOTE);
@@ -2793,7 +2867,6 @@ ${JSON.stringify(fatia.map(c => ({ id: c.id, primeiroNome: c.primeiroNome, nome:
       campanhaContadorEnvios++;
     }
 
-    // Alerta inteligente de pausa a cada 20 envios
     if (campanhaContadorEnvios > 0 && campanhaContadorEnvios % 20 === 0) {
       document.getElementById('camp-pause-box').style.display = 'flex';
     }
@@ -2821,6 +2894,221 @@ ${JSON.stringify(fatia.map(c => ({ id: c.id, primeiroNome: c.primeiroNome, nome:
 
   function fecharPausaCampanha() {
     document.getElementById('camp-pause-box').style.display = 'none';
+  }
+
+  // ================= ATUALIZAÇÃO DE CADASTROS COM IA (BULK) =================
+  function abrirModalBulkIa() {
+    document.getElementById('bulk-texto-anotacoes').value = '';
+    document.getElementById('bulk-etapa-input').style.display = 'flex';
+    document.getElementById('bulk-etapa-revisao').style.display = 'none';
+    bulkIaAlteracoes = [];
+    document.getElementById('bulk-ia-modal').classList.add('open');
+  }
+
+  function fecharModalBulkIa() {
+    document.getElementById('bulk-ia-modal').classList.remove('open');
+  }
+
+  function voltarParaInputBulkIa() {
+    document.getElementById('bulk-etapa-revisao').style.display = 'none';
+    document.getElementById('bulk-etapa-input').style.display = 'flex';
+  }
+
+  async function processarAnotacoesBulkIa() {
+    const texto = document.getElementById('bulk-texto-anotacoes').value.trim();
+    if (!texto) {
+      showToast('Cole o texto das anotações primeiro.', 'warn');
+      return;
+    }
+    const key = (empresa.geminiKey || '').trim();
+    if (!key) {
+      showToast('Configure sua chave Gemini na aba Config para usar a IA.', 'warn');
+      return;
+    }
+    if (!navigator.onLine) {
+      showToast('Sem internet para processar com a IA.', 'error');
+      return;
+    }
+
+    const btn = document.getElementById('bulk-btn-processar');
+    btn.disabled = true;
+    btn.textContent = '✨ Extraindo dados com IA...';
+
+    const promptIa = `Você é um extrator de dados cadastrais para uma empresa de Afiação de Tesouras.
+Recebi anotações brutas e livres contendo atualizações de clientes.
+Analise o texto e identifique cada cliente exclusivamente pelo seu CPF ou CNPJ.
+
+REGRAS OBRIGATÓRIAS:
+1. A chave principal de identificação é "cpfCnpj". Extraia apenas dígitos ou formatado.
+2. Identifique os campos citados para atualização: "cidade", "endereco", "instagram" (com ou sem @), "telefone", "estado" (sigla UF maiúscula) ou "nome".
+3. Formate "cidade" em Title Case (ex: "Porto Alegre", "Florianópolis") para eliminar erros de maiúsculas/minúsculas.
+4. Se um campo não foi citado para aquele CPF, deixe string vazia "". NÃO invente dados.
+5. Retorne ESTRITAMENTE um array JSON puro (sem markdown ou texto extra):
+[
+  {
+    "cpfCnpj": "00000000000",
+    "nome": "se citado ou vazio",
+    "instagram": "@usuario ou vazio",
+    "telefone": "telefone ou vazio",
+    "endereco": "endereço ou vazio",
+    "cidade": "Cidade em Title Case ou vazio",
+    "estado": "UF ou vazio"
+  }
+]
+
+TEXTO DAS ANOTAÇÕES:
+${texto}`;
+
+    try {
+      const resp = await chamarApiGemini(key, promptIa, false, false);
+      const raw = resp.texto.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      const matchJson = raw.match(/\[[\s\S]*\]/);
+      if (!matchJson) throw new Error('A IA não conseguiu identificar CPFs/CNPJs no texto informado.');
+      const extraidos = JSON.parse(matchJson[0]);
+      if (!Array.isArray(extraidos) || !extraidos.length) throw new Error('Nenhum dado com CPF/CNPJ válido foi extraído.');
+
+      bulkIaAlteracoes = [];
+      extraidos.forEach(item => {
+        const docDig = onlyDigits(item.cpfCnpj);
+        if (!docDig || docDig.length < 5) return;
+        const clienteExistente = clientes.find(c => onlyDigits(c.cpfCnpj) === docDig);
+        if (clienteExistente) {
+          const mudancas = [];
+          ['nome', 'telefone', 'instagram', 'endereco', 'cidade', 'estado'].forEach(campo => {
+            let valNovo = String(item[campo] || '').trim();
+            if (!valNovo) return;
+            if (campo === 'cidade') valNovo = titleCaseBr(valNovo);
+            if (campo === 'estado') valNovo = valNovo.toUpperCase();
+
+            const valAntigo = String(clienteExistente[campo] || '').trim();
+            const igual = (campo === 'estado')
+              ? valNovo.toUpperCase() === valAntigo.toUpperCase()
+              : normText(valNovo) === normText(valAntigo);
+
+            if (!igual) {
+              mudancas.push({ campo, de: valAntigo, para: valNovo });
+            }
+          });
+          bulkIaAlteracoes.push({
+            encontrado: true,
+            cliente: clienteExistente,
+            cpfCnpj: item.cpfCnpj,
+            mudancas,
+            dadosNovos: item
+          });
+        } else {
+          bulkIaAlteracoes.push({
+            encontrado: false,
+            cpfCnpj: item.cpfCnpj,
+            mudancas: [],
+            dadosNovos: item
+          });
+        }
+      });
+
+      renderTabelaRevisaoBulkIa();
+      document.getElementById('bulk-etapa-input').style.display = 'none';
+      document.getElementById('bulk-etapa-revisao').style.display = 'flex';
+    } catch (err) {
+      showToast(err.message || 'Erro ao processar anotações com IA.', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ Analisar com IA e Ver Conferência';
+    }
+  }
+
+  function renderTabelaRevisaoBulkIa() {
+    const tbody = document.getElementById('bulk-tabela-tbody');
+    const aptos = bulkIaAlteracoes.filter(a => a.encontrado && a.mudancas.length > 0).length;
+    document.getElementById('bulk-resumo-contagem').textContent = `${aptos} cliente(s) pronto(s) para receber atualização`;
+
+    if (!bulkIaAlteracoes.length) {
+      tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Nenhum cliente identificado nas anotações.</td></tr>`;
+      return;
+    }
+
+    const labelsCampos = {
+      nome: 'Nome',
+      telefone: 'Telefone',
+      instagram: 'Instagram',
+      endereco: 'Endereço',
+      cidade: 'Cidade',
+      estado: 'UF'
+    };
+
+    tbody.innerHTML = bulkIaAlteracoes.map(item => {
+      if (!item.encontrado) {
+        return `<tr style="background:#fff7ed;">
+          <td><strong style="color:#9a3412;">Não encontrado no cadastro</strong></td>
+          <td><code>${escapeHtml(item.cpfCnpj)}</code></td>
+          <td style="color:var(--muted); font-size:0.82rem;">Este CPF/CNPJ ainda não existe na sua lista de clientes.</td>
+          <td style="text-align:right;"><span class="badge badge-sem-nf">Não cadastrado</span></td>
+        </tr>`;
+      }
+
+      if (!item.mudancas.length) {
+        return `<tr style="opacity:0.65;">
+          <td><strong>${escapeHtml(item.cliente.nome)}</strong></td>
+          <td><code>${escapeHtml(item.cliente.cpfCnpj || item.cpfCnpj)}</code></td>
+          <td style="font-size:0.82rem; color:var(--muted);">Nenhuma informação diferente do que já está cadastrado.</td>
+          <td style="text-align:right;"><span class="badge badge-concluida">Sem alteração</span></td>
+        </tr>`;
+      }
+
+      const diffsHtml = item.mudancas.map(m => {
+        const lbl = labelsCampos[m.campo] || m.campo;
+        const deTxt = m.de ? `<em>${escapeHtml(m.de)}</em>` : `<em>(vazio)</em>`;
+        return `<div class="bulk-diff-item"><strong>${lbl}:</strong> ${deTxt} ➔ <span class="novo">${escapeHtml(m.para)}</span></div>`;
+      }).join('');
+
+      return `<tr>
+        <td><strong>${escapeHtml(item.cliente.nome)}</strong></td>
+        <td><code>${escapeHtml(item.cliente.cpfCnpj || item.cpfCnpj)}</code></td>
+        <td>${diffsHtml}</td>
+        <td style="text-align:right;"><span class="badge badge-concluida">Pronto</span></td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function confirmarGravacaoBulkIa() {
+    const paraAtualizar = bulkIaAlteracoes.filter(a => a.encontrado && a.mudancas.length > 0);
+    if (!paraAtualizar.length) {
+      showToast('Nenhum cliente com alterações para salvar.', 'warn');
+      return;
+    }
+
+    const btn = document.getElementById('bulk-btn-gravar');
+    btn.disabled = true;
+    btn.textContent = '💾 Gravando no banco...';
+
+    const clientesAtualizados = [];
+
+    paraAtualizar.forEach(alt => {
+      const cliAtual = { ...alt.cliente };
+      alt.mudancas.forEach(m => {
+        cliAtual[m.campo] = m.para;
+      });
+      // Garante cidade formatada em Title Case
+      if (cliAtual.cidade) cliAtual.cidade = titleCaseBr(cliAtual.cidade);
+      if (cliAtual.estado) cliAtual.estado = cliAtual.estado.toUpperCase();
+
+      clientesAtualizados.push(cliAtual);
+      const idx = clientes.findIndex(c => c.id === cliAtual.id);
+      if (idx !== -1) clientes[idx] = cliAtual;
+    });
+
+    try {
+      await salvarEmLotesFirestore('clientes', clientesAtualizados);
+      showToast(`Sucesso! ${clientesAtualizados.length} cliente(s) atualizado(s) no banco.`);
+      fecharModalBulkIa();
+      renderClientes();
+      verificarClienteExistenteOs();
+    } catch {
+      showToast('Erro ao salvar no banco de dados.', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '💾 Confirmar e Gravar no Banco';
+    }
   }
 
   // ================= CONFIG & BACKUP =================
