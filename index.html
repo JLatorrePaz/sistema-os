@@ -183,11 +183,11 @@
     .ag-info { flex:1; min-width:180px; }
     .ag-name { font-weight:700; font-size:0.94rem; display:flex; align-items:center; flex-wrap:wrap; gap:0.25rem; }
     .ag-meta { font-size:0.82rem; color:var(--muted); margin-top:0.2rem; }
-    #agenda-modal, #gemini-modal { display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:1000; padding:1rem; overflow-y:auto; align-items:center; justify-content:center; }
-    #agenda-modal.open, #gemini-modal.open { display:flex; }
+    #agenda-modal, #gemini-modal, #campanha-modal { display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:1000; padding:1rem; overflow-y:auto; align-items:center; justify-content:center; }
+    #agenda-modal.open, #gemini-modal.open, #campanha-modal.open { display:flex; }
     .ag-modal-box { background:#fff; width:100%; max-width:520px; border-radius:14px; padding:1.35rem; box-shadow:0 20px 45px rgba(0,0,0,0.3); }
 
-    /* Modal Gemini */
+    /* Modais Gemini & Campanha */
     .gem-modal-box { background:#fff; width:100%; max-width:650px; border-radius:16px; padding:1.35rem; box-shadow:0 22px 50px rgba(0,0,0,0.35); display:flex; flex-direction:column; max-height:90vh; }
     .gem-quick-grid { display:flex; flex-wrap:wrap; gap:0.45rem; margin-bottom:0.85rem; }
     .gem-chat-box { flex:1; min-height:200px; max-height:50vh; overflow-y:auto; background:#f8fafc; border:1px solid var(--border-light); border-radius:10px; padding:0.85rem; display:flex; flex-direction:column; gap:0.75rem; margin-bottom:0.85rem; }
@@ -198,6 +198,19 @@
     .gem-copy-row { display:flex; justify-content:flex-end; margin-top:0.45rem; }
     .gem-input-row { display:flex; gap:0.5rem; align-items:flex-end; }
     .gem-input-row textarea { min-height:46px; max-height:120px; flex:1; }
+
+    /* Estilos da Central de Campanhas */
+    .camp-box { background:#fff; width:100%; max-width:680px; border-radius:16px; padding:1.35rem; box-shadow:0 22px 50px rgba(0,0,0,0.35); max-height:92vh; display:flex; flex-direction:column; }
+    .camp-progress-wrap { background:#e2e8f0; height:10px; border-radius:999px; overflow:hidden; margin:0.6rem 0 1rem; }
+    .camp-progress-bar { height:100%; background:linear-gradient(90deg, #16a34a, #2563eb); width:0%; transition:width 0.25s ease; }
+    .camp-cli-scroll { max-height:160px; overflow-y:auto; border:1px solid var(--border-light); border-radius:8px; padding:0.5rem; background:#f8fafc; margin-bottom:0.85rem; display:flex; flex-direction:column; gap:0.35rem; font-size:0.85rem; }
+    .camp-cli-row { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.25rem 0.4rem; border-radius:4px; }
+    .camp-cli-row:hover { background:#eff6ff; }
+    .camp-esteira-card { background:#f8fafc; border:2px solid var(--primary); border-radius:12px; padding:1.15rem; margin-bottom:0.85rem; }
+    .camp-esteira-header { display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; margin-bottom:0.65rem; }
+    .camp-btn-enviar-big { background:#16a34a; color:#fff; font-size:1.05rem; font-weight:800; padding:0.85rem 1.25rem; border-radius:10px; border:none; width:100%; display:flex; align-items:center; justify-content:center; gap:0.5rem; cursor:pointer; box-shadow:0 4px 14px rgba(22,163,74,0.35); transition:all 0.15s; }
+    .camp-btn-enviar-big:hover { background:#15803d; transform:translateY(-1px); }
+    .camp-pause-alert { background:#ffedd5; border:1px solid #fdba74; color:#9a3412; border-radius:10px; padding:0.85rem 1rem; margin-bottom:0.85rem; font-size:0.88rem; display:flex; flex-direction:column; gap:0.4rem; }
 
     #toast-container { position:fixed; bottom:1.25rem; right:1.25rem; z-index:2000; display:flex; flex-direction:column; gap:0.5rem; max-width:calc(100vw - 2.5rem); }
     .toast { background:#0f172a; color:#fff; padding:0.75rem 1.1rem; border-radius:8px; font-size:0.9rem; font-weight:500; box-shadow:0 4px 12px rgba(0,0,0,0.2); animation:fadeIn 0.2s ease; }
@@ -494,6 +507,7 @@
         <div class="card-header">
           <div><h2 class="card-title">Clientes Cadastrados</h2><span class="card-subtitle" id="cli-count-label">0 clientes cadastrados</span></div>
           <div class="btn-group">
+            <button type="button" class="btn btn-ai btn-sm" onclick="abrirModalCampanha()">📢 Campanha WhatsApp</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="baixarModeloExcel()">📄 Baixar Modelo</button>
             <label class="btn btn-primary btn-sm" style="margin:0;">📥 Importar Excel<input type="file" id="excel-import-input" accept=".xlsx,.xls,.csv" style="display:none;" onchange="importarClientesExcel(event)" /></label>
             <button type="button" class="btn btn-success btn-sm" onclick="exportarClientesExcel()">📤 Exportar Excel</button>
@@ -591,7 +605,7 @@
     <section id="tab-config" class="tab-section">
       <div class="card">
         <div class="card-header">
-          <div><h2 class="card-title">✨ Assistente Gemini (IA)</h2><span class="card-subtitle">Salva apenas na sua conta privada da nuvem — nunca exposta no GitHub</span></div>
+          <div><h2 class="card-title">✨ Chave do Assistente Gemini (IA)</h2><span class="card-subtitle">Salva apenas na sua conta privada da nuvem — nunca exposta no GitHub</span></div>
           <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">🔑 Gerar Chave Grátis (AI Studio)</a>
         </div>
         <form id="gemini-key-form" onsubmit="handleSaveGeminiKey(event)">
@@ -713,6 +727,102 @@
   </div>
 </div>
 
+<!-- Modal Central de Campanhas WhatsApp -->
+<div id="campanha-modal">
+  <div class="camp-box">
+    <div class="card-header" style="margin-bottom:0.75rem;">
+      <div>
+        <h2 class="card-title">📢 Campanha WhatsApp Anti-Ban</h2>
+        <span class="card-subtitle">Disparo inteligente por região com textos únicos gerados por IA</span>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" onclick="fecharModalCampanha()">✕</button>
+    </div>
+
+    <!-- Etapa 1: Configuração do Disparo -->
+    <div id="camp-etapa-config" style="overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:0.8rem;">
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="camp-filtro-cidade">Filtrar por Cidade / Região</label>
+          <select id="camp-filtro-cidade" onchange="atualizarListaClientesCampanha()">
+            <option value="">Todas as Cidades</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Clientes Selecionados</label>
+          <div style="padding-top:0.5rem; font-weight:700; color:var(--primary); font-size:0.95rem;" id="camp-contagem-badge">0 clientes com WhatsApp</div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:0.84rem; font-weight:600; color:var(--muted);">Lista de Destinatários na Região</span>
+        <button type="button" class="btn btn-outline btn-sm" style="font-size:0.75rem; padding:0.18rem 0.5rem;" onclick="toggleTodosClientesCampanha()">Marcar / Desmarcar Todos</button>
+      </div>
+
+      <div id="camp-clientes-lista" class="camp-cli-scroll"></div>
+
+      <div class="form-group">
+        <label for="camp-msg-base">Mensagem Base da Campanha (o que você quer avisar)</label>
+        <textarea id="camp-msg-base" style="min-height:90px;" placeholder="Ex: Aviso que estarei em Florianópolis do dia 10 ao dia 20 de Janeiro atendendo barbearias para afiação de tesouras e venda de modelos novos. Me avise para reservar seu horário na rota!"></textarea>
+        <span style="font-size:0.78rem; color:var(--muted);">A IA vai ler essa mensagem e reescrever uma versão exclusiva para cada cliente (com saudações, sinônimos e ordens de frase diferentes para evitar banimento).</span>
+      </div>
+
+      <div class="btn-group" style="justify-content:flex-end; margin-top:0.4rem;">
+        <button type="button" class="btn btn-outline" onclick="fecharModalCampanha()">Cancelar</button>
+        <button type="button" id="camp-btn-gerar" class="btn btn-ai" onclick="gerarMensagensCampanha()">✨ Gerar Variações e Iniciar Esteira</button>
+      </div>
+    </div>
+
+    <!-- Etapa 2: Esteira de Disparo -->
+    <div id="camp-etapa-esteira" style="display:none; overflow-y:auto; flex:1; flex-direction:column;">
+      <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.85rem; font-weight:700;">
+        <span id="camp-progresso-texto">Cliente 1 de 10</span>
+        <span id="camp-progresso-pct">10%</span>
+      </div>
+      <div class="camp-progress-wrap">
+        <div id="camp-progress-bar" class="camp-progress-bar"></div>
+      </div>
+
+      <div id="camp-pause-box" class="camp-pause-alert" style="display:none;">
+        <strong>☕ Pausa Anti-Ban Recomendada!</strong>
+        <span>Você acabou de enviar 20 mensagens consecutivas. Para garantir 100% de segurança no seu chip, espere 2 a 3 minutinhos antes de continuar com o próximo lote.</span>
+        <div style="display:flex; justify-content:flex-end;">
+          <button type="button" class="btn btn-outline btn-sm" style="background:#fff;" onclick="fecharPausaCampanha()">Continuar Enviando</button>
+        </div>
+      </div>
+
+      <div class="camp-esteira-card">
+        <div class="camp-esteira-header">
+          <div>
+            <h3 id="camp-card-nome" style="font-size:1.05rem; font-weight:800; color:var(--text);">Nome do Cliente</h3>
+            <div id="camp-card-cidade" style="font-size:0.8rem; color:var(--muted);">Cidade / Bairro • Telefone</div>
+          </div>
+          <span id="camp-card-status" class="badge badge-sem-nf">Pendente</span>
+        </div>
+
+        <div class="form-group" style="margin-bottom:0.85rem;">
+          <label style="font-size:0.8rem;">Texto Personalizado (você pode editar antes de enviar se quiser):</label>
+          <textarea id="camp-card-msg" style="min-height:100px; font-size:0.92rem;"></textarea>
+        </div>
+
+        <button type="button" id="camp-btn-enviar-whats" class="camp-btn-enviar-big" onclick="enviarWhatsClienteAtual()">
+          🚀 ENVIAR NO WHATSAPP
+        </button>
+      </div>
+
+      <div class="btn-group" style="justify-content:space-between; align-items:center; margin-bottom:0.8rem;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="navegarEsteira(-1)">◀ Anterior</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="pularClienteAtual()">⏭️ Pular este cliente</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="navegarEsteira(1)">Próximo ▶</button>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:auto; padding-top:0.5rem; border-top:1px solid var(--border-light);">
+        <button type="button" class="btn btn-outline btn-sm" onclick="voltarParaConfigCampanha()">⚙️ Ajustar Campanha</button>
+        <button type="button" class="btn btn-success btn-sm" onclick="fecharModalCampanha()">✓ Concluir / Fechar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="toast-container"></div>
 
 <script>
@@ -761,6 +871,7 @@
   let osClienteTravadoId = '';
   let cnpjConsultadoCli = '', cnpjConsultadoOs = '';
   let gemHistorico = [], gemRespostasTexto = {}, gemOcupado = false;
+  let campanhaFila = [], campanhaIndex = 0, campanhaContadorEnvios = 0;
   const chartInstances = { diario: null, semanal: null, mensal: null, anual: null, status: null };
 
   // ================= UTILITÁRIOS =================
@@ -2445,6 +2556,271 @@
       gemOcupado = false; btn.disabled = false;
       box.scrollTop = box.scrollHeight;
     }
+  }
+
+  // ================= CENTRAL DE CAMPANHAS WHATSAPP (ESTEIRA ANTI-BAN) =================
+  function extrairPrimeiroNome(nomeCompleto) {
+    const limpo = String(nomeCompleto || '').trim().replace(/^barbearia\s+/i, '').replace(/^sal[aã]o\s+/i, '');
+    const p = limpo.split(/[\s\-\–\/]+/)[0];
+    return p ? (p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()) : 'amigo';
+  }
+
+  function abrirModalCampanha() {
+    carregarCidadesFiltroCampanha();
+    atualizarListaClientesCampanha();
+    document.getElementById('camp-etapa-config').style.display = 'flex';
+    document.getElementById('camp-etapa-esteira').style.display = 'none';
+    document.getElementById('campanha-modal').classList.add('open');
+  }
+
+  function fecharModalCampanha() {
+    document.getElementById('campanha-modal').classList.remove('open');
+  }
+
+  function carregarCidadesFiltroCampanha() {
+    const sel = document.getElementById('camp-filtro-cidade');
+    const cidadesSet = new Set();
+    clientes.forEach(c => {
+      const cid = String(c.cidade || '').trim();
+      if (cid) cidadesSet.add(cid);
+    });
+    const listaCidades = Array.from(cidadesSet).sort();
+    sel.innerHTML = `<option value="">Todas as Cidades (${listaCidades.length} cadastradas)</option>` +
+      listaCidades.map(cid => `<option value="${escapeHtml(cid)}">${escapeHtml(cid)}</option>`).join('');
+  }
+
+  function obterClientesElegiveisCampanha() {
+    const cidadeSel = normText(document.getElementById('camp-filtro-cidade').value);
+    return clientes.filter(c => {
+      const dig = onlyDigits(c.telefone);
+      if (dig.length < 10) return false;
+      if (cidadeSel && normText(c.cidade) !== cidadeSel) return false;
+      return true;
+    });
+  }
+
+  function atualizarListaClientesCampanha() {
+    const elegiveis = obterClientesElegiveisCampanha();
+    document.getElementById('camp-contagem-badge').textContent = `${elegiveis.length} cliente(s) com WhatsApp válido`;
+    const box = document.getElementById('camp-clientes-lista');
+    if (!elegiveis.length) {
+      box.innerHTML = `<div style="color:var(--muted); text-align:center; padding:1rem;">Nenhum cliente com WhatsApp encontrado para essa região.</div>`;
+      return;
+    }
+    box.innerHTML = elegiveis.map(c => {
+      const loc = [c.cidade, c.endereco].filter(Boolean).join(' • ');
+      return `<label class="camp-cli-row">
+        <div style="display:flex; align-items:center; gap:0.45rem; overflow:hidden;">
+          <input type="checkbox" class="camp-cli-check" value="${c.id}" checked />
+          <span style="font-weight:600; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;">${escapeHtml(c.nome || 'Cliente')}</span>
+          ${loc ? `<span style="font-size:0.75rem; color:var(--muted); white-space:nowrap;">(${escapeHtml(loc)})</span>` : ''}
+        </div>
+        <span style="font-size:0.75rem; color:var(--muted); white-space:nowrap;">${escapeHtml(c.telefone)}</span>
+      </label>`;
+    }).join('');
+  }
+
+  function toggleTodosClientesCampanha() {
+    const checks = document.querySelectorAll('.camp-cli-check');
+    if (!checks.length) return;
+    const todosMarcados = Array.from(checks).every(ch => ch.checked);
+    checks.forEach(ch => ch.checked = !todosMarcados);
+  }
+
+  function gerarVariacaoFallbackLocal(primeiroNome, msgBase, index) {
+    const saudações = [
+      `Fala ${primeiroNome}, beleza?`,
+      `Opa ${primeiroNome}, tudo bem contigo?`,
+      `Olá ${primeiroNome}, como vão as coisas por aí?`,
+      `E aí ${primeiroNome}, tudo certo?`,
+      `Fala meu parceiro ${primeiroNome}, tudo jóia?`,
+      `Opa mestre ${primeiroNome}, beleza pura?`,
+      `Olá ${primeiroNome}, passando rapidinho!`
+    ];
+    const transições = [
+      `Dando uma passada aqui pra te avisar que`,
+      `Tô montando minha rota e passando pra te falar que`,
+      `Queria te dar um toque rápido:`,
+      `Passando pra deixar avisado que`,
+      `Escrevendo pra te adiantar que`
+    ];
+    const fechos = [
+      `Se for precisar, me dá um toque aqui pra eu garantir seu horário!`,
+      `Me avisa por aqui pra eu já reservar um espaço pra você na rota.`,
+      `Qualquer coisa me dá um retorno pra gente já combinar direitinho, beleza?`,
+      `Se tiver precisando de afiação ou quiser ver ferramentas novas, me avisa!`,
+      `Fico no aguardo se quiser agendar!`
+    ];
+
+    const saud = saudações[index % saudações.length];
+    const trans = transições[(index * 2) % transições.length];
+    const fech = fechos[(index * 3) % fechos.length];
+
+    let textoLimpo = msgBase.trim()
+      .replace(/^(olá|ola|fala|opa|bom dia|boa tarde|e aí)\b/i, '')
+      .replace(/^[\s,!.-]+/i, '');
+
+    return `${saud}\n\n${trans} ${textoLimpo}\n\n${fech}`;
+  }
+
+  async function gerarMensagensCampanha() {
+    const msgBase = document.getElementById('camp-msg-base').value.trim();
+    if (!msgBase) {
+      showToast('Digite a mensagem base da campanha primeiro.', 'warn');
+      return;
+    }
+    const marcadosIds = Array.from(document.querySelectorAll('.camp-cli-check:checked')).map(ch => ch.value);
+    if (!marcadosIds.length) {
+      showToast('Selecione pelo menos um cliente para a campanha.', 'warn');
+      return;
+    }
+
+    const selecionados = clientes.filter(c => marcadosIds.includes(c.id));
+    const btnGerar = document.getElementById('camp-btn-gerar');
+    btnGerar.disabled = true;
+    btnGerar.textContent = '✨ Gerando mensagens com IA...';
+
+    campanhaFila = selecionados.map((c, i) => ({
+      id: c.id,
+      nome: c.nome || 'Cliente',
+      primeiroNome: extrairPrimeiroNome(c.nome),
+      telefone: c.telefone,
+      cidade: c.cidade || '',
+      endereco: c.endereco || '',
+      msg: gerarVariacaoFallbackLocal(extrairPrimeiroNome(c.nome), msgBase, i),
+      status: 'pendente'
+    }));
+
+    const key = (empresa.geminiKey || '').trim();
+    if (key && navigator.onLine) {
+      // Divide em lotes de 15 clientes por chamada para não bater rate limits
+      const TAMANHO_LOTE = 15;
+      for (let i = 0; i < campanhaFila.length; i += TAMANHO_LOTE) {
+        const fatia = campanhaFila.slice(i, i + TAMANHO_LOTE);
+        const promptLote = `Tenho uma campanha para clientes que já conhecem meu trabalho de Afiação e Venda de Tesouras.
+Gere uma variação ÚNICA, natural e brasileira para CADA cliente abaixo.
+
+REGRAS:
+1. Inicie com saudação natural com o primeiro nome (ex: "Fala João, beleza?", "Opa Marcos, tudo bem?", "Olá Carlos...").
+2. Transmita o mesmo objetivo da mensagem base, mas mude sinônimos, ordem das frases e palavras para que NENHUMA mensagem fique com texto idêntico (evitar filtros de spam do WhatsApp).
+3. Seja direto, amigável e parceiro de barbearia/salão (sem linguagem corporativa chata).
+4. Retorne ESTRITAMENTE um array JSON puro (sem markdown extra), exatamente no formato:
+[
+  {"id": "id_do_cliente", "msg": "texto completo da mensagem"}
+]
+
+MENSAGEM BASE: "${msgBase}"
+
+CLIENTES:
+${JSON.stringify(fatia.map(c => ({ id: c.id, primeiroNome: c.primeiroNome, nome: c.nome, cidade: c.cidade })))}`;
+
+        try {
+          const resp = await chamarApiGemini(key, promptLote, false, false);
+          const raw = resp.texto.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+          const matchJson = raw.match(/\[[\s\S]*\]/);
+          if (matchJson) {
+            const arr = JSON.parse(matchJson[0]);
+            arr.forEach(item => {
+              const target = campanhaFila.find(x => x.id === item.id);
+              if (target && item.msg && item.msg.trim().length > 15) {
+                target.msg = item.msg.trim();
+              }
+            });
+          }
+        } catch (err) {
+          console.warn('Fallback local usado para o lote:', err);
+        }
+      }
+    }
+
+    campanhaIndex = 0;
+    campanhaContadorEnvios = 0;
+    btnGerar.disabled = false;
+    btnGerar.textContent = '✨ Gerar Variações e Iniciar Esteira';
+
+    document.getElementById('camp-etapa-config').style.display = 'none';
+    document.getElementById('camp-etapa-esteira').style.display = 'flex';
+    renderEsteiraAtual();
+  }
+
+  function voltarParaConfigCampanha() {
+    document.getElementById('camp-etapa-esteira').style.display = 'none';
+    document.getElementById('camp-etapa-config').style.display = 'flex';
+  }
+
+  function renderEsteiraAtual() {
+    if (!campanhaFila.length) return;
+    if (campanhaIndex < 0) campanhaIndex = 0;
+    if (campanhaIndex >= campanhaFila.length) campanhaIndex = campanhaFila.length - 1;
+
+    const total = campanhaFila.length;
+    const item = campanhaFila[campanhaIndex];
+    const pct = Math.round(((campanhaIndex + 1) / total) * 100);
+
+    document.getElementById('camp-progresso-texto').textContent = `Cliente ${campanhaIndex + 1} de ${total}`;
+    document.getElementById('camp-progresso-pct').textContent = `${pct}%`;
+    document.getElementById('camp-progress-bar').style.width = `${pct}%`;
+
+    document.getElementById('camp-card-nome').textContent = item.nome;
+    const loc = [item.cidade, item.endereco].filter(Boolean).join(' • ');
+    document.getElementById('camp-card-cidade').textContent = `${loc ? `${loc} • ` : ''}${formatarTelefoneBr(item.telefone)}`;
+
+    const statusBadge = document.getElementById('camp-card-status');
+    if (item.status === 'enviado') {
+      statusBadge.className = 'badge badge-concluida';
+      statusBadge.textContent = '✓ Enviado';
+    } else if (item.status === 'pulado') {
+      statusBadge.className = 'badge badge-cancelado';
+      statusBadge.textContent = 'Pulado';
+    } else {
+      statusBadge.className = 'badge badge-sem-nf';
+      statusBadge.textContent = 'Pendente';
+    }
+
+    document.getElementById('camp-card-msg').value = item.msg;
+  }
+
+  function enviarWhatsClienteAtual() {
+    if (!campanhaFila.length) return;
+    const item = campanhaFila[campanhaIndex];
+    const msgAtualizada = document.getElementById('camp-card-msg').value.trim();
+    item.msg = msgAtualizada || item.msg;
+
+    abrirWhatsApp(item.telefone, item.msg);
+
+    if (item.status !== 'enviado') {
+      item.status = 'enviado';
+      campanhaContadorEnvios++;
+    }
+
+    // Alerta inteligente de pausa a cada 20 envios
+    if (campanhaContadorEnvios > 0 && campanhaContadorEnvios % 20 === 0) {
+      document.getElementById('camp-pause-box').style.display = 'flex';
+    }
+
+    if (campanhaIndex < campanhaFila.length - 1) {
+      campanhaIndex++;
+    }
+    renderEsteiraAtual();
+  }
+
+  function pularClienteAtual() {
+    if (!campanhaFila.length) return;
+    campanhaFila[campanhaIndex].status = 'pulado';
+    if (campanhaIndex < campanhaFila.length - 1) {
+      campanhaIndex++;
+    }
+    renderEsteiraAtual();
+  }
+
+  function navegarEsteira(delta) {
+    if (!campanhaFila.length) return;
+    campanhaIndex += delta;
+    renderEsteiraAtual();
+  }
+
+  function fecharPausaCampanha() {
+    document.getElementById('camp-pause-box').style.display = 'none';
   }
 
   // ================= CONFIG & BACKUP =================
