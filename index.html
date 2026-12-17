@@ -199,6 +199,7 @@
     .gem-copy-row { display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-top:0.45rem; font-size:0.74rem; color:var(--muted); }
     .gem-input-row { display:flex; gap:0.5rem; align-items:flex-end; }
     .gem-input-row textarea { min-height:46px; max-height:120px; flex:1; }
+    .gem-diag-box { margin-top:0.65rem; background:#f8fafc; border:1px solid var(--border-light); border-radius:8px; padding:0.65rem 0.8rem; font-size:0.81rem; color:#334155; line-height:1.45; }
 
     #toast-container { position:fixed; bottom:1.25rem; right:1.25rem; z-index:2000; display:flex; flex-direction:column; gap:0.5rem; max-width:calc(100vw - 2.5rem); }
     .toast { background:#0f172a; color:#fff; padding:0.75rem 1.1rem; border-radius:8px; font-size:0.9rem; font-weight:500; box-shadow:0 4px 12px rgba(0,0,0,0.2); animation:fadeIn 0.2s ease; }
@@ -1407,13 +1408,13 @@
     if (match) {
       document.getElementById('os-cliente-id').value = match.id;
       const campos = [
-       ['Nome', nome, match.nome || ''],
-       ['CPF/CNPJ', cpf, match.cpfCnpj || ''],
-       ['Telefone', tel, match.telefone || ''],
-       ['Instagram', ig, match.instagram || ''],
-       ['Endereço', end, match.endereco || ''],
-       ['Cidade', cid, match.cidade || ''],
-       ['UF', est, String(match.estado || '').trim().toUpperCase()]
+        ['Nome', nome, match.nome || ''],
+        ['CPF/CNPJ', cpf, match.cpfCnpj || ''],
+        ['Telefone', tel, match.telefone || ''],
+        ['Instagram', ig, match.instagram || ''],
+        ['Endereço', end, match.endereco || ''],
+        ['Cidade', cid, match.cidade || ''],
+        ['UF', est, String(match.estado || '').trim().toUpperCase()]
       ];
       const alterados = campos.filter(([, osV, cadV]) => osV !== '' && osV !== String(cadV).trim()).map(([lbl]) => lbl);
       const faltaNaOs = campos.some(([, osV, cadV]) => osV === '' && String(cadV).trim() !== '');
@@ -1506,7 +1507,7 @@
   }
 
   document.addEventListener('click', (e) => {
-   [['os-cli-busca','os-cli-resultados'],['ag-cli-busca','ag-cli-resultados']].forEach(([inp, res]) => {
+    [['os-cli-busca','os-cli-resultados'],['ag-cli-busca','ag-cli-resultados']].forEach(([inp, res]) => {
       const box = document.getElementById(res), el = document.getElementById(inp);
       if (box && el && !el.parentElement.contains(e.target)) box.classList.remove('open');
     });
@@ -1657,7 +1658,7 @@
   function handleSaveOs(e) { e.preventDefault(); salvarOsInternal(); }
   function resetOsForm() {
     document.getElementById('os-form').reset();
-   ['os-edit-id','os-cliente-id','os-cli-busca','os-cli-instagram','os-cli-cidade','os-cli-estado'].forEach(id => document.getElementById(id).value = '');
+    ['os-edit-id','os-cliente-id','os-cli-busca','os-cli-instagram','os-cli-cidade','os-cli-estado'].forEach(id => document.getElementById(id).value = '');
     osClienteTravadoId = '';
     cnpjConsultadoOs = '';
     document.getElementById('os-cli-resultados').classList.remove('open');
@@ -2241,6 +2242,21 @@
     return status === 429 || /quota|rate.?limit|resource.?exhausted|too many requests/i.test(msg || '');
   }
 
+  async function listarModelosDaChave(apiKey) {
+    try {
+      const res = await fetchComTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`, {}, 10000);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return { erro: `HTTP ${res.status}: ${data?.error?.message || 'erro ao listar'}`, lista: [] };
+      const lista = (data.models || [])
+        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map(m => String(m.name || '').replace(/^models\//, ''))
+        .filter(n => /gemini/i.test(n) && !/(tts|image|audio|live|embedding|aqa|bisect|robotics|computer-use)/i.test(n));
+      return { erro: '', lista };
+    } catch (err) {
+      return { erro: err.message || 'falha de rede', lista: [] };
+    }
+  }
+
   async function testarConexaoGemini() {
     const key = document.getElementById('emp-gemini-key').value.trim() || empresa.geminiKey || '';
     const statusEl = document.getElementById('gem-test-status');
@@ -2250,17 +2266,34 @@
     const btn = document.getElementById('btn-test-gemini');
     btn.disabled = true; btn.textContent = '⏳ Testando...';
     statusEl.style.color = 'var(--muted)';
-    statusEl.textContent = `⏳ Conectando em ${gemModeloPreferido} (nível HIGH — pode levar alguns segundos)...`;
+    statusEl.innerHTML = `⏳ Conectando em <code>${escapeHtml(gemModeloPreferido)} (HIGH)</code> e consultando modelos liberados...`;
 
     try {
-      const resp = await chamarApiGemini(key, 'Responda apenas: OK, conectado!', false, true);
+      const [infoModelos, resp] = await Promise.all([
+        listarModelosDaChave(key),
+        chamarApiGemini(key, 'Responda apenas: OK, conectado!', false, true)
+      ]);
       statusEl.style.color = 'var(--success)';
-      statusEl.innerHTML = `✅ <strong>Conectado!</strong> Modelo: <code>${escapeHtml(resp.modelo)} (HIGH)</code> — Resposta: "${escapeHtml(resp.texto)}"${resp.trocouDeHydrogen ? '<br><span style="color:#d97706;">⚠️ Limite do Hydrogen 4 foi atingido; próximos testes já irão direto no <strong>gemini-3.8-flash (HIGH)</strong>.</span>' : ''}`;
+      let html = `✅ <strong>Conectado!</strong> Modelo usado: <code>${escapeHtml(resp.modelo)} (HIGH)</code> — Resposta: "${escapeHtml(resp.texto)}"`;
+      if (resp.trocouDeHydrogen) {
+        html += `<div style="color:var(--warning); margin-top:0.35rem;">⚠️ Limite do Hydrogen 4 foi atingido; próximos testes já irão direto no <strong>gemini-3.8-flash (HIGH)</strong>.</div>`;
+      }
+      let diagHtml = '';
+      if (resp.tentativas && resp.tentativas.length) {
+        diagHtml += `<div style="margin-bottom:0.45rem;"><strong>Por que pulou os anteriores:</strong><br>${resp.tentativas.map(t => `• ${escapeHtml(t)}`).join('<br>')}</div>`;
+      }
+      if (infoModelos.lista.length) {
+        diagHtml += `<div><strong>Modelos Gemini liberados na sua chave:</strong><br><code>${escapeHtml(infoModelos.lista.join(', '))}</code></div>`;
+      } else if (infoModelos.erro) {
+        diagHtml += `<div><strong>Lista de modelos:</strong> ${escapeHtml(infoModelos.erro)}</div>`;
+      }
+      if (diagHtml) html += `<div class="gem-diag-box">${diagHtml}</div>`;
+      statusEl.innerHTML = html;
       showToast(`✅ Conectado em ${resp.modelo} (HIGH)!`);
     } catch (err) {
       statusEl.style.color = 'var(--danger)';
-      statusEl.textContent = `❌ ${err.message || 'Erro ao conectar com o Gemini.'}`;
-      showToast(err.message || 'Erro ao conectar com o Gemini.', 'error');
+      statusEl.innerHTML = `❌ <strong>Falha na conexão:</strong><br>${escapeHtml(err.message || 'Erro ao conectar com o Gemini.')}`;
+      showToast('Falha ao conectar com o Gemini.', 'error');
     } finally {
       btn.disabled = false; btn.textContent = '🧪 Testar Conexão';
     }
@@ -2394,6 +2427,7 @@
 
     let ultimoErro = 'Não foi possível conectar ao Gemini.';
     let trocouDeHydrogen = false;
+    const tentativas = [];
 
     for (const model of modelos) {
       try {
@@ -2410,7 +2444,8 @@
             .join('')
             .trim()
             || data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
-          if (texto) return { texto, modelo: model, trocouDeHydrogen };
+          if (texto) return { texto, modelo: model, trocouDeHydrogen, tentativas };
+          tentativas.push(`${model}: retornou resposta vazia`);
           ultimoErro = `O modelo ${model} retornou uma resposta vazia.`;
           continue;
         }
@@ -2419,6 +2454,7 @@
           throw new Error('Chave da API Gemini inválida ou sem permissão. Confira na aba Config.');
         }
         if (isRateLimitError(res.status, msgApi)) {
+          tentativas.push(`${model} (HTTP ${res.status}): limite/cota atingida — ${msgApi}`);
           if (model === 'gemini-4-hydrogen') {
             definirModeloPreferido('gemini-3.8-flash');
             trocouDeHydrogen = true;
@@ -2427,13 +2463,15 @@
           ultimoErro = `Limite atingido no ${model}.`;
           continue;
         }
+        tentativas.push(`${model} (HTTP ${res.status}): ${msgApi}`);
         ultimoErro = msgApi;
       } catch (err) {
         if (err.message && (err.message.includes('Chave da API') || err.message.includes('API key'))) throw err;
+        tentativas.push(`${model}: ${err.message || 'falha'}`);
         ultimoErro = err.message || ultimoErro;
       }
     }
-    throw new Error(ultimoErro);
+    throw new Error(tentativas.length ? tentativas.join(' | ') : ultimoErro);
   }
 
   function executarAtalhoGemini(tipo) {
