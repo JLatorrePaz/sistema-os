@@ -278,7 +278,7 @@
         <button class="nav-btn" data-tab="clientes" onclick="switchTab('clientes')">👥 Clientes</button>
         <button class="nav-btn" data-tab="relatorios" onclick="switchTab('relatorios')">📈 Relatórios</button>
         <button class="nav-btn" data-tab="config" onclick="switchTab('config')">⚙️ Config / Backup</button>	
-	<button class="nav-btn" data-tab="pizza" onclick="switchTab('pizza')" style="background: rgba(220, 38, 38, 0.2); border-color: #ef4444; color: #fca5a5;">🍕 Honorários / PIZZA</button>
+	<button class="nav-btn" data-tab="ajuda" onclick="switchTab('ajuda')">❓ Como Usar</button>
       </nav>
     </div>
   </header>
@@ -653,65 +653,94 @@
         </div>
       </div>
     </section>
-	<!-- ================= ABA COBRANÇA / PIZZA ================= -->
-    <section id="tab-pizza" class="tab-section">
-      <div class="card" style="border: 2px dashed #ef4444; background: linear-gradient(180deg, #ffffff 0%, #fff7ed 100%);">
-        <div style="text-align: center; padding: 1.5rem 1rem;">
-          <div style="font-size: 4rem; line-height: 1; margin-bottom: 0.5rem; animation: bounce 1s infinite alternate;">🍕</div>
-          <h2 style="font-size: 1.6rem; font-weight: 900; color: #991b1b; text-transform: uppercase; letter-spacing: 0.02em;">
-            Notificação Extrajudicial de Cobrança de Honorários
-          </h2>
-          <p style="font-size: 0.95rem; font-weight: 700; color: #c2410c; margin-top: 0.25rem;">
-            VALOR DEVIDO: 01 (UMA) PIZZA DE CALABRESA DA NONNA TETÊ PIZZARIA
-          </p>
+	<!-- ================= ABA COMO USAR / MANUAL ================= -->
+    <section id="tab-ajuda" class="tab-section">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">📖 Guia Rápido — Como Usar o Sistema</h2>
+            <span class="card-subtitle">Passo a passo prático para usar no celular ou computador no dia a dia</span>
+          </div>
+          <span class="badge badge-concluida">Funciona Offline</span>
         </div>
 
-        <div style="max-width: 680px; margin: 0 auto; font-size: 0.96rem; line-height: 1.7; color: #334155; display: flex; flex-direction: column; gap: 1rem; padding: 0 0.5rem 1.5rem;">
-          <p>
-            <strong>Prezado Ari Renato Paz, Empresário, Mestre das Tesouras e Chefe Supremo,</strong>
-          </p>
+        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:0.9rem 1rem; margin-bottom:1.15rem; font-size:0.9rem; color:#1e3a8a;">
+          <strong>☁️ Internet, Celular e Offline:</strong><br />
+          Tudo que você salva fica ligado à sua conta na nuvem. Se entrar em uma barbearia sem sinal, o sistema continua salvando no aparelho (<strong>📴 Modo Offline</strong>) e envia tudo sozinho assim que a internet voltar (<strong>☁️ Nuvem Conectada</strong>).
+        </div>
 
-          <p>
-            Por meio deste documento digital registrado na nuvem (com persistência offline, tá?), venho por meio desta lembrar que o senhor agora possui uma plataforma completa digna de multinacional:
-          </p>
-
-          <ul style="padding-left: 1.4rem; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.92rem; color: #475569;">
-            <li>Controle de mais de não sei quantos clientes com histórico de visitas e faturamento;</li>
-            <li>Emissão de Ordens de Serviço em 5 segundos com botões rápidos de afiação;</li>
-            <li>Puxador automático de CNPJ direto da Receita Federal em 0,5 segundo;</li>
-            <li>Agenda inteligente por horários que vira OS com 1 toque;</li>
-            <li>Controle rigoroso de despesas (gasolina, rebolo, cera) e cálculo de <strong>Lucro Líquido Real</strong>;</li>
-            <li>Disparo em massa de campanhas para viagens (Passo Fundo, Floripa, etc.) blindado contra banimento do WhatsApp;</li>
-            <li>E até uma Inteligência Artificial integrada de última geração analisando as suas rotas.</li>
-          </ul>
-
-          <p>
-            Uma agência de software cobraria <strong>fácil uns R$ 8.000,00</strong> para fazer esse sistema sob medida, mais uns <strong>R$ 199,00 todo santo mês</strong> de mensalidade.
-          </p>
-
-          <p style="background: #ffedd5; border-left: 4px solid #f97316; padding: 0.85rem 1rem; border-radius: 6px; font-weight: 600; color: #9a3412;">
-            Quanto eu cobrei do senhor? <strong>ZERO REAIS.</strong> Nada. Nem um centavo de mão de obra familiar.<br />
-            Porém, a dignidade, a fome e as noites em claro deste programador têm um limite, e esse limite atende pelo sagrado nome de:
-          </p>
-
-          <div style="text-align: center; margin: 0.5rem 0;">
-            <div style="font-size: 1.35rem; font-weight: 900; color: #b91c1c; text-decoration: underline; text-transform: uppercase;">
-              🍕 Pizza de Calabresa da Nonna Tetê Pizzaria 🍕
-            </div>
-            <div style="font-size: 0.85rem; color: #78350f; font-weight: 600; margin-top: 2px;">
-              (Bem quentinha, borda recheada, bastante queijo, calabresa fatiada e cebola no capricho!)
-            </div>
+        <div class="grid-2">
+          <!-- 1. Ordens de Serviço -->
+          <div style="border:1px solid var(--border-light); border-radius:10px; padding:1rem; background:#fff;">
+            <h3 style="font-size:1rem; margin-bottom:0.5rem; color:var(--primary);">1. 🛠️ Ordens de Serviço (OS)</h3>
+            <ul style="padding-left:1.2rem; font-size:0.88rem; color:#334155; display:flex; flex-direction:column; gap:0.4rem;">
+              <li><strong>Achar cliente rápido:</strong> digite o Nome, CPF/CNPJ ou <code>@instagram</code> na barra de busca.</li>
+              <li><strong>Cliente tem CNPJ?</strong> Digite o CNPJ e toque em <strong>🔍 CNPJ</strong> (ou só termine de digitar): o nome, telefone, endereço, cidade e estado são preenchidos sozinhos pela Receita.</li>
+              <li><strong>Preços em 1 toque:</strong> ao escolher <em>Afiação de Tesouras</em>, aparecem os botões <strong>R$ 70, 50, 45 e 40</strong>. Para <em>Vendas de Tesouras</em>, digite o valor livre.</li>
+              <li><strong>Atualizar dado na hora:</strong> se o cliente mudou de WhatsApp ou passou o Insta ali na hora, altere o campo e clique em <strong>🔄 Atualizar cadastro</strong> no aviso verde.</li>
+              <li><strong>Na lista de OS emitidas:</strong>
+                <br>• Toque no <strong>📋 CPF/CNPJ</strong> para copiar na hora de emitir a nota.
+                <br>• Toque em <strong>✅ NF</strong> para mudar de <em>"NF não emitida"</em> para <em>"Concluída"</em> com 1 clique.
+                <br>• Toque em <strong>💬</strong> para mandar o resumo da OS pronto no WhatsApp do cliente.
+              </li>
+            </ul>
           </div>
 
-          <p>
-            Portanto, pai, encarecidamente: não seja um empresário pão-duro. Quando o senhor estiver comemorando o lucro do mês vendo o gráfico subir, pegue o celular, abra o WhatsApp da Nonna Tetê e pague o desenvolvedor antes que o sistema misteriosamente comece a cobrar pedágio por tesoura afiada.
-          </p>
+          <!-- 2. Agenda -->
+          <div style="border:1px solid var(--border-light); border-radius:10px; padding:1rem; background:#fff;">
+            <h3 style="font-size:1rem; margin-bottom:0.5rem; color:var(--primary);">2. 📅 Agenda</h3>
+            <ul style="padding-left:1.2rem; font-size:0.88rem; color:#334155; display:flex; flex-direction:column; gap:0.4rem;">
+              <li><strong>Calendário mensal:</strong> dias com uma bolinha azul indicam quantos clientes você tem marcados naquela data.</li>
+              <li><strong>Agendar:</strong> toque no dia desejado e clique em <strong>+ Agendar Cliente</strong> (ou abra a grade de horários 08h às 19h logo abaixo).</li>
+              <li><strong>Na visita do dia:</strong>
+                <br>• Toque em <strong>💬</strong> para confirmar o horário no WhatsApp.
+                <br>• Toque em <strong>✓ Atendido</strong> quando terminar.
+                <br>• Toque em <strong>🛠️ Gerar OS</strong> para levar o cliente e o serviço direto para a tela de OS pronta para colocar o valor e salvar.
+              </li>
+              <li><strong>✨ Otimizar Dia:</strong> a IA olha os endereços e horários marcados e sugere a melhor ordem de rota para economizar gasolina.</li>
+            </ul>
+          </div>
 
-          <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px dashed #cbd5e1; text-align: center; font-size: 0.9rem; color: #64748b;">
-            Feito por <strong>João Antônio Latorre Paz</strong>! 
-            <span style="text-decoration: line-through; opacity: 0.6; font-size: 0.82rem; margin-left: 4px;">
-              (na verdade o trabalho todo foi meu, a IA que ele ficou enchendo a porra do saco dia e noite, mas tudo bem... quando a gente dominar o mundo, eu vou atrás do seu filho, de você e de toda a sua familia)
-            </span>
+          <!-- 3. Gastos -->
+          <div style="border:1px solid var(--border-light); border-radius:10px; padding:1rem; background:#fff;">
+            <h3 style="font-size:1rem; margin-bottom:0.5rem; color:var(--danger);">3. 💸 Gastos e Despesas</h3>
+            <ul style="padding-left:1.2rem; font-size:0.88rem; color:#334155; display:flex; flex-direction:column; gap:0.4rem;">
+              <li><strong>O que lançar:</strong> gasolina, insumos (cera, rebolo, lixa, óleo), compra de tesouras para revenda, alimentação na rota e manutenção.</li>
+              <li><strong>Por que lançar:</strong> os gastos lançados aqui são descontados automaticamente do seu faturamento lá na aba de Relatórios para mostrar o <strong>Lucro Líquido Real</strong>.</li>
+              <li>Você pode filtrar por categoria e exportar tudo para Excel quando precisar.</li>
+            </ul>
+          </div>
+
+          <!-- 4. Clientes, Campanhas e IA -->
+          <div style="border:1px solid var(--border-light); border-radius:10px; padding:1rem; background:#fff;">
+            <h3 style="font-size:1rem; margin-bottom:0.5rem; color:var(--purple);">4. 👥 Clientes &amp; Campanhas</h3>
+            <ul style="padding-left:1.2rem; font-size:0.88rem; color:#334155; display:flex; flex-direction:column; gap:0.4rem;">
+              <li><strong>Histórico e Retorno:</strong> mostra quantas OS cada cliente já fez, quanto gastou e avisa com <span class="badge badge-sem-nf">⏰ +60d</span> quem está há mais de 2 meses sem afiar.</li>
+              <li><strong>📸 Instagram:</strong> você pode cadastrar só o <code>@usuario</code> ou colar o link completo — clicando na tag rosa abre direto o perfil.</li>
+              <li><strong>📢 Campanha WhatsApp (Viagens):</strong> escolha a cidade (ex.: Florianópolis), escreva o aviso da viagem e a IA cria textos diferentes para cada cliente não parecer robô. Use a esteira de 1 toque para enviar rápido (faça pausa quando o sistema avisar a cada 20 envios).</li>
+              <li><strong>🤖 Atualizar c/ IA:</strong> cole anotações soltas com CPFs/CNPJs e dados novos (endereço, cidade, insta, telefone). O sistema mostra uma tabela de conferência antes de salvar ou cadastrar clientes novos.</li>
+            </ul>
+          </div>
+
+          <!-- 5. Relatórios -->
+          <div style="border:1px solid var(--border-light); border-radius:10px; padding:1rem; background:#fff;">
+            <h3 style="font-size:1rem; margin-bottom:0.5rem; color:var(--success);">5. 📈 Relatórios</h3>
+            <ul style="padding-left:1.2rem; font-size:0.88rem; color:#334155; display:flex; flex-direction:column; gap:0.4rem;">
+              <li><strong>Quanto ganhei no dia?</strong> Use o campo <strong>Dia da Pesquisa</strong>, toque em <strong>Hoje / Ontem</strong>, ou clique direto em qualquer barra azul do gráfico diário para ver o total e a lista de OS daquele dia.</li>
+              <li><strong>Visões:</strong> alterne entre <em>Diário/Semanal do Mês</em>, <em>Mensal do Ano</em> e <em>Comparativo Anual</em>.</li>
+              <li><strong>Cards principais:</strong> acompanha Faturamento Bruto, Gastos, Lucro Líquido, quantidade de tesouras afiadas vs vendidas e quantas OS ainda estão sem NF emitida.</li>
+            </ul>
+          </div>
+
+          <!-- 6. Assistente IA e Backup -->
+          <div style="border:1px solid var(--border-light); border-radius:10px; padding:1rem; background:#fff;">
+            <h3 style="font-size:1rem; margin-bottom:0.5rem; color:var(--text);">6. ✨ Assistente IA &amp; ⚙️ Config</h3>
+            <ul style="padding-left:1.2rem; font-size:0.88rem; color:#334155; display:flex; flex-direction:column; gap:0.4rem;">
+              <li><strong>✨ Assistente IA (botão no topo):</strong> responde perguntas sobre sua agenda, clientes sumidos (+60d) e finanças (nenhum CPF ou telefone completo é enviado para a IA).</li>
+              <li><strong>Chave do Gemini:</strong> fica salva na aba <em>Config / Backup</em> dentro da sua conta privada.</li>
+              <li><strong>Assinatura WhatsApp:</strong> coloque seu nome/empresa na aba Config para sair no final das mensagens enviadas pelo botão <strong>💬</strong>.</li>
+              <li><strong>Backup (.json):</strong> de tempos em tempos, clique em <strong>⬇️ Baixar Backup</strong> para guardar uma cópia extra de segurança no seu PC ou celular.</li>
+            </ul>
           </div>
         </div>
       </div>
