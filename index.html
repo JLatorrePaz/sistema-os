@@ -2935,13 +2935,13 @@ ${JSON.stringify(fatia.map(c => ({ id: c.id, primeiroNome: c.primeiroNome, nome:
     btn.textContent = '✨ Extraindo dados com IA...';
 
     const promptIa = `Você é um extrator de dados cadastrais para uma empresa de Afiação de Tesouras.
-Recebi anotações brutas e livres contendo atualizações de clientes.
+Recebi anotações brutas e livres contendo atualizações e novos clientes.
 Analise o texto e identifique cada cliente exclusivamente pelo seu CPF ou CNPJ.
 
 REGRAS OBRIGATÓRIAS:
 1. A chave principal de identificação é "cpfCnpj". Extraia apenas dígitos ou formatado.
-2. Identifique os campos citados para atualização: "cidade", "endereco", "instagram" (com ou sem @), "telefone", "estado" (sigla UF maiúscula) ou "nome".
-3. Formate "cidade" em Title Case (ex: "Porto Alegre", "Florianópolis") para eliminar erros de maiúsculas/minúsculas.
+2. Identifique os campos citados: "cidade", "endereco", "instagram" (com ou sem @), "telefone", "estado" (sigla UF maiúscula) ou "nome".
+3. Formate "cidade" em Title Case (ex: "Porto Alegre", "Passo Fundo").
 4. Se um campo não foi citado para aquele CPF, deixe string vazia "". NÃO invente dados.
 5. Retorne ESTRITAMENTE um array JSON puro (sem markdown ou texto extra):
 [
@@ -2972,7 +2972,9 @@ ${texto}`;
         const docDig = onlyDigits(item.cpfCnpj);
         if (!docDig || docDig.length < 5) return;
         const clienteExistente = clientes.find(c => onlyDigits(c.cpfCnpj) === docDig);
+        
         if (clienteExistente) {
+          // Cliente já existente: verifica o que mudou
           const mudancas = [];
           ['nome', 'telefone', 'instagram', 'endereco', 'cidade', 'estado'].forEach(campo => {
             let valNovo = String(item[campo] || '').trim();
@@ -2991,16 +2993,27 @@ ${texto}`;
           });
           bulkIaAlteracoes.push({
             encontrado: true,
+            novo: false,
             cliente: clienteExistente,
             cpfCnpj: item.cpfCnpj,
             mudancas,
             dadosNovos: item
           });
         } else {
+          // Cliente NÃO existe: prepara para cadastrar como NOVO cliente
+          const camposPreenchidos = [];
+          ['nome', 'telefone', 'instagram', 'endereco', 'cidade', 'estado'].forEach(campo => {
+            let val = String(item[campo] || '').trim();
+            if (!val) return;
+            if (campo === 'cidade') val = titleCaseBr(val);
+            if (campo === 'estado') val = val.toUpperCase();
+            camposPreenchidos.push({ campo, para: val });
+          });
           bulkIaAlteracoes.push({
             encontrado: false,
+            novo: true,
             cpfCnpj: item.cpfCnpj,
-            mudancas: [],
+            mudancas: camposPreenchidos,
             dadosNovos: item
           });
         }
@@ -3019,11 +3032,11 @@ ${texto}`;
 
   function renderTabelaRevisaoBulkIa() {
     const tbody = document.getElementById('bulk-tabela-tbody');
-    const aptos = bulkIaAlteracoes.filter(a => a.encontrado && a.mudancas.length > 0).length;
-    document.getElementById('bulk-resumo-contagem').textContent = `${aptos} cliente(s) pronto(s) para receber atualização`;
+    const aptos = bulkIaAlteracoes.filter(a => (a.encontrado && a.mudancas.length > 0) || a.novo).length;
+    document.getElementById('bulk-resumo-contagem').textContent = `${aptos} cliente(s) pronto(s) para gravação`;
 
     if (!bulkIaAlteracoes.length) {
-      tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Nenhum cliente identificado nas anotações.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Nenhum dado identificado nas anotações.</td></tr>`;
       return;
     }
 
@@ -3037,24 +3050,32 @@ ${texto}`;
     };
 
     tbody.innerHTML = bulkIaAlteracoes.map(item => {
-      if (!item.encontrado) {
-        return `<tr style="background:#fff7ed;">
-          <td><strong style="color:#9a3412;">Não encontrado no cadastro</strong></td>
+      // Caso 1: Cliente NOVO (adicionado em destaque verde)
+      if (item.novo) {
+        const dadosHtml = item.mudancas.map(m => {
+          const lbl = labelsCampos[m.campo] || m.campo;
+          return `<div class="bulk-diff-item"><strong>${lbl}:</strong> <span class="novo">${escapeHtml(m.para)}</span></div>`;
+        }).join('');
+        const nomeDisp = item.dadosNovos.nome ? escapeHtml(item.dadosNovos.nome) : '<span style="color:var(--muted);">(Sem nome)</span>';
+        return `<tr style="background:#f0fdf4;">
+          <td><strong>${nomeDisp}</strong> <span class="badge badge-concluida" style="font-size:0.7rem; margin-left:4px;">Novo Cliente</span></td>
           <td><code>${escapeHtml(item.cpfCnpj)}</code></td>
-          <td style="color:var(--muted); font-size:0.82rem;">Este CPF/CNPJ ainda não existe na sua lista de clientes.</td>
-          <td style="text-align:right;"><span class="badge badge-sem-nf">Não cadastrado</span></td>
+          <td>${dadosHtml || '<span style="color:var(--muted); font-size:0.82rem;">(Cadastrar apenas documento)</span>'}</td>
+          <td style="text-align:right;"><span class="badge badge-concluida">+ Cadastrar</span></td>
         </tr>`;
       }
 
+      // Caso 2: Cliente já existia, mas não tinha nada novo para mudar
       if (!item.mudancas.length) {
         return `<tr style="opacity:0.65;">
           <td><strong>${escapeHtml(item.cliente.nome)}</strong></td>
           <td><code>${escapeHtml(item.cliente.cpfCnpj || item.cpfCnpj)}</code></td>
-          <td style="font-size:0.82rem; color:var(--muted);">Nenhuma informação diferente do que já está cadastrado.</td>
-          <td style="text-align:right;"><span class="badge badge-concluida">Sem alteração</span></td>
+          <td style="font-size:0.82rem; color:var(--muted);">Dados já são idênticos ao cadastro atual.</td>
+          <td style="text-align:right;"><span class="badge badge-sem-nf">Sem alteração</span></td>
         </tr>`;
       }
 
+      // Caso 3: Cliente existente com alterações
       const diffsHtml = item.mudancas.map(m => {
         const lbl = labelsCampos[m.campo] || m.campo;
         const deTxt = m.de ? `<em>${escapeHtml(m.de)}</em>` : `<em>(vazio)</em>`;
@@ -3065,15 +3086,15 @@ ${texto}`;
         <td><strong>${escapeHtml(item.cliente.nome)}</strong></td>
         <td><code>${escapeHtml(item.cliente.cpfCnpj || item.cpfCnpj)}</code></td>
         <td>${diffsHtml}</td>
-        <td style="text-align:right;"><span class="badge badge-concluida">Pronto</span></td>
+        <td style="text-align:right;"><span class="badge badge-agendado">Atualizar</span></td>
       </tr>`;
     }).join('');
   }
 
   async function confirmarGravacaoBulkIa() {
-    const paraAtualizar = bulkIaAlteracoes.filter(a => a.encontrado && a.mudancas.length > 0);
-    if (!paraAtualizar.length) {
-      showToast('Nenhum cliente com alterações para salvar.', 'warn');
+    const paraProcessar = bulkIaAlteracoes.filter(a => (a.encontrado && a.mudancas.length > 0) || a.novo);
+    if (!paraProcessar.length) {
+      showToast('Nenhum dado novo para salvar.', 'warn');
       return;
     }
 
@@ -3081,25 +3102,46 @@ ${texto}`;
     btn.disabled = true;
     btn.textContent = '💾 Gravando no banco...';
 
-    const clientesAtualizados = [];
+    const clientesParaSalvar = [];
+    let novosCount = 0;
+    let atualizadosCount = 0;
 
-    paraAtualizar.forEach(alt => {
-      const cliAtual = { ...alt.cliente };
-      alt.mudancas.forEach(m => {
-        cliAtual[m.campo] = m.para;
-      });
-      // Garante cidade formatada em Title Case
-      if (cliAtual.cidade) cliAtual.cidade = titleCaseBr(cliAtual.cidade);
-      if (cliAtual.estado) cliAtual.estado = cliAtual.estado.toUpperCase();
+    paraProcessar.forEach((alt, idxOffset) => {
+      if (alt.novo) {
+        const cid = alt.dadosNovos.cidade ? titleCaseBr(alt.dadosNovos.cidade) : '';
+        const est = alt.dadosNovos.estado ? alt.dadosNovos.estado.toUpperCase() : '';
+        const novoCli = {
+          id: uid() + idxOffset,
+          nome: alt.dadosNovos.nome || '',
+          cpfCnpj: formatarCnpj(alt.cpfCnpj) || alt.cpfCnpj,
+          telefone: alt.dadosNovos.telefone || '',
+          instagram: alt.dadosNovos.instagram || '',
+          endereco: alt.dadosNovos.endereco || '',
+          cidade: cid,
+          estado: est,
+          criadoEm: Date.now() + idxOffset
+        };
+        clientesParaSalvar.push(novoCli);
+        clientes.unshift(novoCli);
+        novosCount++;
+      } else {
+        const cliAtual = { ...alt.cliente };
+        alt.mudancas.forEach(m => {
+          cliAtual[m.campo] = m.para;
+        });
+        if (cliAtual.cidade) cliAtual.cidade = titleCaseBr(cliAtual.cidade);
+        if (cliAtual.estado) cliAtual.estado = cliAtual.estado.toUpperCase();
 
-      clientesAtualizados.push(cliAtual);
-      const idx = clientes.findIndex(c => c.id === cliAtual.id);
-      if (idx !== -1) clientes[idx] = cliAtual;
+        clientesParaSalvar.push(cliAtual);
+        const idx = clientes.findIndex(c => c.id === cliAtual.id);
+        if (idx !== -1) clientes[idx] = cliAtual;
+        atualizadosCount++;
+      }
     });
 
     try {
-      await salvarEmLotesFirestore('clientes', clientesAtualizados);
-      showToast(`Sucesso! ${clientesAtualizados.length} cliente(s) atualizado(s) no banco.`);
+      await salvarEmLotesFirestore('clientes', clientesParaSalvar);
+      showToast(`Pronto! ${novosCount} novo(s) cliente(s) cadastrado(s) e ${atualizadosCount} atualizado(s).`);
       fecharModalBulkIa();
       renderClientes();
       verificarClienteExistenteOs();
