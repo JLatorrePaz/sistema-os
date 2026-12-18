@@ -298,7 +298,7 @@
             <div class="form-group"><label for="os-data">Data de Emissão</label><input type="date" id="os-data" /></div>
             <div class="form-group">
               <label for="os-status">Status</label>
-              <select id="os-status"><option value="Concluída - NF não emitida">Concluída - NF não emitida</option><option value="Concluída">Concluída</option><option value="Concluída - Erro CPF/CNPJ">Concluída - Erro CPF/CNPJ</option></select>
+              <select id="os-status"><option value="Concluída - NF não emitida">Concluída - NF não emitida</option><option value="Concluída">Concluída</option></select>
             </div>
           </div>
           <div style="background:#f8fafc; padding:1rem; border-radius:10px; border:1px solid var(--border-light); margin-bottom:1.15rem;">
@@ -362,7 +362,7 @@
         <div class="toolbar">
           <input type="text" id="os-search" class="search-box" placeholder="Buscar por nº OS, cliente, @insta ou serviço..." oninput="onOsSearchInput()" />
           <select id="os-filter-status" style="width:auto; min-width:230px;" onchange="onOsSearchInput()">
-            <option value="">Todos os Status</option><option value="Concluída">Concluída</option><option value="Concluída - NF não emitida">Concluída - NF não emitida</option><option value="Concluída - Erro CPF/CNPJ">Concluída - Erro CPF/CNPJ</option>
+            <option value="">Todos os Status</option><option value="Concluída">Concluída</option><option value="Concluída - NF não emitida">Concluída - NF não emitida</option>
           </select>
         </div>
         <div class="table-wrapper">
@@ -546,10 +546,9 @@
           <div class="form-group">
             <label for="rel-status-filtro">Considerar Ordens com Status</label>
             <select id="rel-status-filtro" onchange="renderRelatorios()">
-              <option value="todas">Todas (Concluída + NF pendente + Erro CPF)</option>
+              <option value="todas">Todas (Concluída + NF não emitida)</option>
               <option value="concluidas">Apenas Concluída</option>
               <option value="sem_nf">Apenas Concluída - NF não emitida</option>
-              <option value="erro_doc">Apenas Erro CPF/CNPJ (NF)</option>
             </select>
           </div>
           <div class="form-group" id="rel-dia-group">
@@ -610,20 +609,7 @@
           </table>
         </div>
       </div>
-	<div id="rel-erro-doc-card" class="card" style="display:none; border-left:4px solid var(--danger);">
-        <div class="card-header">
-          <div>
-            <h3 class="card-title" style="color:var(--danger);">⚠️ NF com Erro de CPF/CNPJ</h3>
-            <span class="card-subtitle" id="rel-erro-doc-sub">0 ordem(ns) com documento errado neste período</span>
-          </div>
-        </div>
-        <div class="table-wrapper">
-          <table>
-            <thead><tr><th>Nº OS</th><th>Data</th><th>Cliente / Documento Errado</th><th>Total</th><th style="text-align:right;">Resolver</th></tr></thead>
-            <tbody id="rel-erro-doc-tbody"></tbody>
-          </table>
-        </div>
-      </div>
+
       <div id="charts-modo-mes" class="charts-grid">
         <div class="card" style="margin-bottom:0;"><div class="card-header"><div><h3 class="card-title">Faturamento Diário</h3><span class="card-subtitle" id="chart-diario-sub">Toque em uma barra para filtrar o dia</span></div></div><div class="chart-box"><canvas id="chart-diario"></canvas></div></div>
         <div class="card" style="margin-bottom:0;"><div class="card-header"><div><h3 class="card-title">Faturamento Semanal</h3><span class="card-subtitle" id="chart-semanal-sub">Semanas do mês</span></div></div><div class="chart-box"><canvas id="chart-semanal"></canvas></div></div>
@@ -1011,7 +997,7 @@ CNPJ 12.345.678/0001-90 tá na Av Central 400 em Palhoça"></textarea>
 <script>
   const OPCOES_SERVICO = ['Afiação de Tesouras', 'Vendas de Tesouras'];
   const PRECOS_AFIACAO = [70, 50, 45, 40];
-  const OPCOES_STATUS = ['Concluída - NF não emitida', 'Concluída', 'Concluída - Erro CPF/CNPJ'];
+  const OPCOES_STATUS = ['Concluída - NF não emitida', 'Concluída'];
   const HORARIOS_PADRAO = ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00'];
   const SAVED_EMAIL_KEY = 'plataforma_saved_email_v1';
   const NOMES_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -1330,29 +1316,6 @@ CNPJ 12.345.678/0001-90 tá na Av Central 400 em Palhoça"></textarea>
     const novoStatus = o.status === 'Concluída' ? 'Concluída - NF não emitida' : 'Concluída';
     userRef().collection('ordens').doc(id).set({ ...o, status: novoStatus }).catch(() => showToast('Erro ao atualizar.', 'error'));
     showToast(novoStatus === 'Concluída' ? `Ordem ${o.numero} marcada como Concluída (NF emitida)!` : `Ordem ${o.numero} marcada como NF pendente.`, 'success');
-  }
-function toggleStatusErroDoc(id) {
-    const o = ordens.find(i => i.id === id);
-    if (!o) return;
-    const novoStatus = o.status === 'Concluída - Erro CPF/CNPJ' ? 'Concluída - NF não emitida' : 'Concluída - Erro CPF/CNPJ';
-    userRef().collection('ordens').doc(id).set({ ...o, status: novoStatus }).catch(() => showToast('Erro ao atualizar.', 'error'));
-    showToast(
-      novoStatus === 'Concluída - Erro CPF/CNPJ'
-        ? `Ordem ${o.numero} marcada: Erro de CPF/CNPJ na NF!`
-        : `Ordem ${o.numero} voltou para NF não emitida.`,
-      novoStatus === 'Concluída - Erro CPF/CNPJ' ? 'warn' : 'success'
-    );
-  }
-
-  function pedirCpfWhatsApp(osId) {
-    const o = ordens.find(x => x.id === osId); if (!o) return;
-    const cliCad = o.clienteId ? clientes.find(c => c.id === o.clienteId) : null;
-    const tel = o.cliente?.telefone || cliCad?.telefone || '';
-    const nome = (o.cliente?.nome || 'cliente').split(' ')[0];
-    const doc = o.cliente?.cpfCnpj || cliCad?.cpfCnpj || '';
-    const ass = empresa.nome ? `\n_${empresa.nome}_` : '';
-    const msg = `Olá ${nome}, tudo bem? Tentei emitir a Nota Fiscal do atendimento ${o.numero} (${formatDateBr(o.data)}), mas o CPF/CNPJ informado${doc ? ` (${doc})` : ''} deu erro/inválido. Poderia me confirmar o número certinho para eu emitir?${ass}`;
-    abrirWhatsApp(tel, msg);
   }
 
   function atualizarPillStatus() {
@@ -1993,9 +1956,8 @@ function toggleStatusErroDoc(id) {
     showToast(navigator.onLine ? 'Ordem excluída.' : 'Excluída no aparelho.', navigator.onLine ? 'success' : 'warn');
   }
   function badgeStatus(s) {
-    const map = { 'Concluída':'badge-concluida', 'Concluída - NF não emitida':'badge-sem-nf', 'Concluída - Erro CPF/CNPJ':'badge-cancelado', 'Atendido':'badge-concluida', 'Agendado':'badge-agendado', 'Cancelado':'badge-cancelado' };
+    const map = { 'Concluída':'badge-concluida', 'Concluída - NF não emitida':'badge-sem-nf', 'Atendido':'badge-concluida', 'Agendado':'badge-agendado', 'Cancelado':'badge-cancelado' };
     return `<span class="badge ${map[s] || 'badge-sem-nf'}">${escapeHtml(s)}</span>`;
-  }
   }
 
   function onOsSearchInput() { osRenderLimit = PAGE_SIZE; renderOsList(); }
@@ -2012,54 +1974,12 @@ function toggleStatusErroDoc(id) {
       return normText([o.numero, o.cliente?.nome, o.cliente?.cpfCnpj, ig, (o.itens||[]).map(i=>i.produto).join(' ')].join(' ')).includes(search);
     });
     const pendentesNf = ordens.filter(o => o.status === 'Concluída - NF não emitida').length;
-    const errosDoc = ordens.filter(o => o.status === 'Concluída - Erro CPF/CNPJ').length;
-    document.getElementById('os-count-label').textContent = `${ordens.length} ordem(ns) • ${pendentesNf} sem NF${errosDoc ? ` • ${errosDoc} erro CPF/CNPJ` : ''}`;
+    document.getElementById('os-count-label').textContent = `${ordens.length} ordem(ns) registrada(s) • ${pendentesNf} sem NF`;
     if (!filtradas.length) {
       tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Nenhuma Ordem de Serviço encontrada.</td></tr>`;
       moreBox.style.display = 'none';
       return;
     }
-    const visiveis = filtradas.slice(0, osRenderLimit);
-    tbody.innerHTML = visiveis.map(o => {
-      const isSemNf = o.status === 'Concluída - NF não emitida';
-      const isErroDoc = o.status === 'Concluída - Erro CPF/CNPJ';
-      const cliCad = o.clienteId ? clientes.find(c => c.id === o.clienteId) : null;
-      const igRaw = o.cliente?.instagram || cliCad?.instagram || '';
-      const cpfHtml = o.cliente?.cpfCnpj
-        ? `<div style="font-size:0.78rem; color:var(--muted); cursor:pointer; margin-top:2px;" onclick="copiarCpfOs('${o.id}')" title="Toque para copiar CPF/CNPJ">📋 ${escapeHtml(o.cliente.cpfCnpj)}</div>`
-        : '';
-      const igHtml = igRaw ? `<div>${renderInstagramBadge(igRaw)}</div>` : '';
-      return `<tr>
-        <td><strong>${escapeHtml(o.numero)}</strong></td>
-        <td>${formatDateBr(o.data)}</td>
-        <td>
-          <div>${escapeHtml(o.cliente?.nome) || '<span style="color:#94a3b8">(Não informado)</span>'}</div>
-          ${cpfHtml}${igHtml}
-        </td>
-        <td style="max-width:260px;">${(o.itens&&o.itens.length)?o.itens.map(i=>`${i.qtd}x ${escapeHtml(i.produto)}`).join(', '):'—'}</td>
-        <td>${badgeStatus(o.status)}</td>
-        <td><strong>${formatMoney(o.total)}</strong></td>
-        <td style="text-align:right; white-space:nowrap;">
-          <button class="btn btn-success btn-sm" onclick="abrirWhatsAppOs('${o.id}')" title="Enviar resumo no WhatsApp">💬</button>
-          <button class="btn btn-outline btn-sm" onclick="editOs('${o.id}')">✏️</button>
-          <button class="btn ${isSemNf ? 'btn-success' : 'btn-outline'} btn-sm" onclick="toggleStatusConcluida('${o.id}')" title="${isSemNf || isErroDoc ? 'Clique para marcar NF como emitida (Concluída)' : 'Já concluída (clique se quiser desmarcar)'}">
-            ${isSemNf || isErroDoc ? '✅ NF' : '✓'}
-          </button>
-          <button class="btn ${isErroDoc ? 'btn-danger' : 'btn-outline'} btn-sm" onclick="toggleStatusErroDoc('${o.id}')" title="${isErroDoc ? 'Clique para voltar para NF não emitida' : 'Apontar erro de CPF/CNPJ na NF'}">
-            ⚠️
-          </button>
-          <button class="btn btn-danger btn-sm" onclick="deleteOs('${o.id}')">🗑️</button>
-        </td>
-      </tr>`;
-    }).join('');
-
-    if (filtradas.length > osRenderLimit) {
-      moreBox.style.display = 'block';
-      moreBox.innerHTML = `<button type="button" class="btn btn-outline btn-sm" onclick="mostrarMaisOs()">Mostrar mais (${filtradas.length - osRenderLimit} restantes)</button>`;
-    } else {
-      moreBox.style.display = 'none';
-    }
-  }
     const visiveis = filtradas.slice(0, osRenderLimit);
     tbody.innerHTML = visiveis.map(o => {
       const isSemNf = o.status === 'Concluída - NF não emitida';
@@ -2457,10 +2377,7 @@ function toggleStatusErroDoc(id) {
   }
   function getOrdensFiltradasRelatorio() {
     const f = document.getElementById('rel-status-filtro').value;
-    if (f === 'concluidas') return ordens.filter(o => o.status === 'Concluída');
-    if (f === 'sem_nf') return ordens.filter(o => o.status === 'Concluída - NF não emitida');
-    if (f === 'erro_doc') return ordens.filter(o => o.status === 'Concluída - Erro CPF/CNPJ');
-    return ordens;
+    return ordens.filter(o => f === 'concluidas' ? o.status === 'Concluída' : (f === 'sem_nf' ? o.status === 'Concluída - NF não emitida' : true));
   }
   function calcularDadosRelatorio() {
     const lista = getOrdensFiltradasRelatorio(), hoje = new Date(), mesSel = document.getElementById('rel-mes').value;
@@ -2477,11 +2394,9 @@ function toggleStatusErroDoc(id) {
     const totalGastos = gastosPeriodo.reduce((acc, g) => acc + (Number(g.valor)||0), 0);
     const totalPeriodo = listaPeriodo.reduce((acc, o) => acc + (Number(o.total)||0), 0), qtdPeriodo = listaPeriodo.length, ticketMedio = qtdPeriodo > 0 ? totalPeriodo/qtdPeriodo : 0;
     const lucroPeriodo = totalPeriodo - totalGastos;
-    let totalAfiacao = 0, qtdAfiacao = 0, totalVendas = 0, qtdVendas = 0, qtdSemNfPeriodo = 0, qtdErroDocPeriodo = 0;
-    const prodMap = {};
+    let totalAfiacao = 0, qtdAfiacao = 0, totalVendas = 0, qtdVendas = 0, qtdSemNfPeriodo = 0; const prodMap = {};
     listaPeriodo.forEach(o => {
       if (o.status === 'Concluída - NF não emitida') qtdSemNfPeriodo++;
-      else if (o.status === 'Concluída - Erro CPF/CNPJ') qtdErroDocPeriodo++;
       (o.itens||[]).forEach(it => {
         const nome = (it.produto||OPCOES_SERVICO[0]).trim(), q = Number(it.qtd)||0, val = q*(Number(it.valorUnit)||0);
         if (nome === 'Afiação de Tesouras') { totalAfiacao += val; qtdAfiacao += q; } else if (nome === 'Vendas de Tesouras') { totalVendas += val; qtdVendas += q; }
@@ -2499,13 +2414,12 @@ function toggleStatusErroDoc(id) {
     lista.forEach(o => { if (o.data&&o.data.length>=4) { const y = parseInt(o.data.slice(0,4),10); if (!isNaN(y)) anosSet.add(y); } });
     const anualLabels = Array.from(anosSet).sort((a,b)=>a-b).map(String), anualValores = anualLabels.map(yr => lista.filter(o=>(o.data||'').startsWith(yr)).reduce((s,o)=>s+(Number(o.total)||0),0));
     const ordensNoPeriodo = range.ativo ? ordens.filter(o => matchRange(o.data)) : (relModo === 'mes' ? ordens.filter(o=>(o.data||'').startsWith(ymSel)) : (relModo === 'ano' ? ordens.filter(o=>(o.data||'').startsWith(`${anoSel}-`)) : ordens));
-    const statusContagem = { 'Concluída':0, 'Concluída - NF não emitida':0, 'Concluída - Erro CPF/CNPJ':0 };
+    const statusContagem = { 'Concluída':0, 'Concluída - NF não emitida':0 };
     ordensNoPeriodo.forEach(o => { if (statusContagem[o.status] !== undefined) statusContagem[o.status]++; });
-    const erroDocOrdens = ordensNoPeriodo.filter(o => o.status === 'Concluída - Erro CPF/CNPJ').sort((a,b) => (b.data||'').localeCompare(a.data||''));
     const periodoTexto = range.ativo
       ? (range.isSingle ? formatDateBr(range.ini) : `${formatDateBr(range.ini)} a ${formatDateBr(range.fim)}`)
       : (relModo==='mes'?`${mesNome} de ${anoSel}`:(relModo==='ano'?`Ano de ${anoSel}`:'Todos os Anos'));
-    return { range, listaPeriodo, gastosPeriodo, erroDocOrdens, periodoTexto, mesNome, anoSel, kpis:{ totalPeriodo, qtdPeriodo, totalGastos, qtdGastos:gastosPeriodo.length, lucroPeriodo, totalAfiacao, qtdAfiacao, totalVendas, qtdVendas, ticketMedio, qtdSemNfPeriodo, qtdErroDocPeriodo }, diario:{labels:diarioLabels,valores:diarioValores}, semanal:{labels:semanalLabels,valores:semanalValores}, mensal:{labels:mensalLabels,valores:mensalValores}, anual:{labels:anualLabels,valores:anualValores}, statusContagem, topProdutos:Object.values(prodMap).sort((a,b)=>b.total-a.total) };
+    return { range, listaPeriodo, gastosPeriodo, periodoTexto, mesNome, anoSel, kpis:{ totalPeriodo, qtdPeriodo, totalGastos, qtdGastos:gastosPeriodo.length, lucroPeriodo, totalAfiacao, qtdAfiacao, totalVendas, qtdVendas, ticketMedio, qtdSemNfPeriodo }, diario:{labels:diarioLabels,valores:diarioValores}, semanal:{labels:semanalLabels,valores:semanalValores}, mensal:{labels:mensalLabels,valores:mensalValores}, anual:{labels:anualLabels,valores:anualValores}, statusContagem, topProdutos:Object.values(prodMap).sort((a,b)=>b.total-a.total) };
   }
   function createOrUpdateChart(k, id, cfg) { if (typeof Chart === 'undefined') return; if (chartInstances[k]) chartInstances[k].destroy(); chartInstances[k] = new Chart(document.getElementById(id).getContext('2d'), cfg); }
   function tooltipMoneyOptions(extraOpts = {}) { return { responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:c=>` ${formatMoney(c.parsed.y)}` } } }, scales:{ y:{ beginAtZero:true, ticks:{ callback:v=>'R$ '+Number(v).toLocaleString('pt-BR') } } }, ...extraOpts }; }
@@ -2523,9 +2437,7 @@ function toggleStatusErroDoc(id) {
     document.getElementById('kpi-2-val').textContent = formatMoney(d.kpis.totalAfiacao); document.getElementById('kpi-2-sub').textContent = `${d.kpis.qtdAfiacao} tesoura(s) afiada(s)`;
     document.getElementById('kpi-3-val').textContent = formatMoney(d.kpis.totalVendas); document.getElementById('kpi-3-sub').textContent = `${d.kpis.qtdVendas} tesoura(s) vendida(s)`;
     document.getElementById('kpi-4-val').textContent = formatMoney(d.kpis.ticketMedio);
-    document.getElementById('kpi-4-sub').textContent = d.kpis.qtdErroDocPeriodo > 0
-      ? `${d.kpis.qtdSemNfPeriodo} sem NF • ${d.kpis.qtdErroDocPeriodo} erro CPF/CNPJ`
-      : `${d.kpis.qtdSemNfPeriodo} ${d.range.isSingle ? 'OS sem NF no dia' : 'OS sem NF emitida'}`;
+    document.getElementById('kpi-4-sub').textContent = `${d.kpis.qtdSemNfPeriodo} ${d.range.isSingle ? 'OS sem NF no dia' : 'OS sem NF emitida'}`;
     document.getElementById('chart-status-sub').textContent = d.periodoTexto; document.getElementById('rel-prod-sub').textContent = d.periodoTexto;
 
     const diaCard = document.getElementById('rel-dia-ordens-card');
@@ -2555,32 +2467,6 @@ function toggleStatusErroDoc(id) {
           }).join('');
     } else {
       diaCard.style.display = 'none';
-    }
-
-    const erroCard = document.getElementById('rel-erro-doc-card');
-    if (d.erroDocOrdens.length) {
-      erroCard.style.display = 'block';
-      const totalPreso = d.erroDocOrdens.reduce((s, o) => s + (Number(o.total) || 0), 0);
-      document.getElementById('rel-erro-doc-sub').textContent = `${d.erroDocOrdens.length} ordem(ns) com CPF/CNPJ errado em ${d.periodoTexto} (Total: ${formatMoney(totalPreso)})`;
-      document.getElementById('rel-erro-doc-tbody').innerHTML = d.erroDocOrdens.map(o => {
-        const cliCad = o.clienteId ? clientes.find(c => c.id === o.clienteId) : null;
-        const cpfDoc = o.cliente?.cpfCnpj || cliCad?.cpfCnpj || '(Sem documento)';
-        return `<tr>
-          <td><strong>${escapeHtml(o.numero)}</strong></td>
-          <td>${formatDateBr(o.data)}</td>
-          <td>
-            <div><strong>${escapeHtml(o.cliente?.nome) || '(Não informado)'}</strong></div>
-            <div style="font-size:0.78rem; color:var(--danger); cursor:pointer;" onclick="copiarCpfOs('${o.id}')" title="Toque para copiar">⚠️ ${escapeHtml(cpfDoc)}</div>
-          </td>
-          <td><strong>${formatMoney(o.total)}</strong></td>
-          <td style="text-align:right; white-space:nowrap;">
-            <button type="button" class="btn btn-outline btn-sm" onclick="pedirCpfWhatsApp('${o.id}')" title="Pedir CPF/CNPJ certo no WhatsApp">💬 Pedir CPF</button>
-            <button type="button" class="btn btn-success btn-sm" onclick="toggleStatusConcluida('${o.id}')" title="Marcar NF como emitida (Concluída)">✅ NF</button>
-          </td>
-        </tr>`;
-      }).join('');
-    } else {
-      erroCard.style.display = 'none';
     }
 
     if (relModo === 'mes') {
@@ -2618,7 +2504,7 @@ function toggleStatusErroDoc(id) {
     } else {
       createOrUpdateChart('anual','chart-anual',{ type:'bar', data:{ labels:d.anual.labels, datasets:[{ data:d.anual.valores, backgroundColor:'rgba(217,119,6,0.82)', borderColor:'#b45309', borderWidth:1, borderRadius:6 }] }, options:tooltipMoneyOptions() });
     }
-    createOrUpdateChart('status','chart-status',{ type:'doughnut', data:{ labels:['Concluída','Concluída - NF não emitida','Erro CPF/CNPJ (NF)'], datasets:[{ data:[d.statusContagem['Concluída'], d.statusContagem['Concluída - NF não emitida'], d.statusContagem['Concluída - Erro CPF/CNPJ']], backgroundColor:['#22c55e','#f97316','#ef4444'], borderWidth:2, borderColor:'#fff' }] }, options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'bottom' } } } });
+    createOrUpdateChart('status','chart-status',{ type:'doughnut', data:{ labels:['Concluída','Concluída - NF não emitida'], datasets:[{ data:[d.statusContagem['Concluída'], d.statusContagem['Concluída - NF não emitida']], backgroundColor:['#22c55e','#f97316'], borderWidth:2, borderColor:'#fff' }] }, options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'bottom' } } } });
     document.getElementById('rel-top-produtos-tbody').innerHTML = !d.topProdutos.length ? `<tr><td colspan="3" class="empty-state">Nenhum item faturado neste período.</td></tr>`
       : d.topProdutos.map(p => `<tr><td><strong>${escapeHtml(p.nome)}</strong></td><td style="text-align:center;">${p.qtd}</td><td style="text-align:right;"><strong>${formatMoney(p.total)}</strong></td></tr>`).join('');
   }
