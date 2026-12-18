@@ -277,7 +277,8 @@
         <button class="nav-btn" data-tab="gastos" onclick="switchTab('gastos')">💸 Gastos</button>
         <button class="nav-btn" data-tab="clientes" onclick="switchTab('clientes')">👥 Clientes</button>
         <button class="nav-btn" data-tab="relatorios" onclick="switchTab('relatorios')">📈 Relatórios</button>
-        <button class="nav-btn" data-tab="config" onclick="switchTab('config')">⚙️ Config / Backup</button>
+        <button class="nav-btn" data-tab="config" onclick="switchTab('config')">⚙️ Config / Backup</button>	
+	<button class="nav-btn" data-tab="pizza" onclick="switchTab('pizza')" style="background: rgba(220, 38, 38, 0.2); border-color: #ef4444; color: #fca5a5;">🍕 Honorários / PIZZA</button>
       </nav>
     </div>
   </header>
@@ -649,6 +650,69 @@
         <div class="btn-group">
           <button type="button" class="btn btn-success" onclick="fazerBackupJson()">⬇️ Baixar Backup (.json)</button>
           <label class="btn btn-outline" style="margin:0;">⬆️ Restaurar Backup (.json) para a Nuvem<input type="file" accept=".json" style="display:none;" onchange="restaurarBackupJson(event)" /></label>
+        </div>
+      </div>
+    </section>
+	<!-- ================= ABA COBRANÇA / PIZZA ================= -->
+    <section id="tab-pizza" class="tab-section">
+      <div class="card" style="border: 2px dashed #ef4444; background: linear-gradient(180deg, #ffffff 0%, #fff7ed 100%);">
+        <div style="text-align: center; padding: 1.5rem 1rem;">
+          <div style="font-size: 4rem; line-height: 1; margin-bottom: 0.5rem; animation: bounce 1s infinite alternate;">🍕</div>
+          <h2 style="font-size: 1.6rem; font-weight: 900; color: #991b1b; text-transform: uppercase; letter-spacing: 0.02em;">
+            Notificação Extrajudicial de Cobrança de Honorários
+          </h2>
+          <p style="font-size: 0.95rem; font-weight: 700; color: #c2410c; margin-top: 0.25rem;">
+            VALOR DEVIDO: 01 (UMA) PIZZA DE CALABRESA DA NONNA TETÊ PIZZARIA
+          </p>
+        </div>
+
+        <div style="max-width: 680px; margin: 0 auto; font-size: 0.96rem; line-height: 1.7; color: #334155; display: flex; flex-direction: column; gap: 1rem; padding: 0 0.5rem 1.5rem;">
+          <p>
+            <strong>Prezado Pai, Empresário, Mestre das Tesouras e Chefe Supremo,</strong>
+          </p>
+
+          <p>
+            Por meio deste documento digital registrado na nuvem (com persistência offline, tá?), venho por meio desta lembrar que o senhor agora possui uma plataforma completa digna de multinacional:
+          </p>
+
+          <ul style="padding-left: 1.4rem; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.92rem; color: #475569;">
+            <li>Controle de mais de 280 clientes com histórico de visitas e faturamento;</li>
+            <li>Emissão de Ordens de Serviço em 5 segundos com botões rápidos de afiação;</li>
+            <li>Puxador automático de CNPJ direto da Receita Federal em 0,5 segundo;</li>
+            <li>Agenda inteligente por horários que vira OS com 1 toque;</li>
+            <li>Controle rigoroso de despesas (gasolina, rebolo, cera) e cálculo de <strong>Lucro Líquido Real</strong>;</li>
+            <li>Disparo em massa de campanhas para viagens (Passo Fundo, Floripa, etc.) blindado contra banimento do WhatsApp;</li>
+            <li>E até uma Inteligência Artificial integrada de última geração analisando as suas rotas.</li>
+          </ul>
+
+          <p>
+            Uma agência de software cobraria <strong>fácil uns R$ 8.000,00</strong> para fazer esse sistema sob medida, mais uns <strong>R$ 199,00 todo santo mês</strong> de mensalidade.
+          </p>
+
+          <p style="background: #ffedd5; border-left: 4px solid #f97316; padding: 0.85rem 1rem; border-radius: 6px; font-weight: 600; color: #9a3412;">
+            Quanto eu cobrei do senhor? <strong>ZERO REAIS.</strong> Nada. Nem um centavo de mão de obra familiar.<br />
+            Porém, a dignidade, a fome e as noites em claro deste programador têm um limite, e esse limite atende pelo sagrado nome de:
+          </p>
+
+          <div style="text-align: center; margin: 0.5rem 0;">
+            <div style="font-size: 1.35rem; font-weight: 900; color: #b91c1c; text-decoration: underline; text-transform: uppercase;">
+              🍕 Pizza de Calabresa da Nonna Tetê Pizzaria 🍕
+            </div>
+            <div style="font-size: 0.85rem; color: #78350f; font-weight: 600; margin-top: 2px;">
+              (Bem quentinha, borda recheada, bastante queijo, calabresa fatiada e cebola no capricho!)
+            </div>
+          </div>
+
+          <p>
+            Portanto, pai, encarecidamente: não seja um empresário pão-duro. Quando o senhor estiver comemorando o lucro do mês vendo o gráfico subir, pegue o celular, abra o WhatsApp da Nonna Tetê e pague o desenvolvedor antes que o sistema misteriosamente comece a cobrar pedágio por tesoura afiada.
+          </p>
+
+          <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px dashed #cbd5e1; text-align: center; font-size: 0.9rem; color: #64748b;">
+            Feito por <strong>João Antônio Latorre Paz</strong>! 
+            <span style="text-decoration: line-through; opacity: 0.6; font-size: 0.82rem; margin-left: 4px;">
+              (na verdade o trabalho todo foi meu, a IA que ele ficou enchendo a porra do saco dia e noite, mas tudo bem...)
+            </span>
+          </div>
         </div>
       </div>
     </section>
