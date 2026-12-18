@@ -1268,7 +1268,8 @@ CNPJ 12.345.678/0001-90 tá na Av Central 400 em Palhoça"></textarea>
 
   function copiarCpfOs(osId) {
     const o = ordens.find(x => x.id === osId);
-    const txt = o?.cliente?.cpfCnpj;
+    const cliCad = o?.clienteId ? clientes.find(c => c.id === o.clienteId) : null;
+    const txt = o?.cliente?.cpfCnpj || cliCad?.cpfCnpj;
     if (!txt) return;
     navigator.clipboard.writeText(txt).then(() => showToast(`Copiado: ${txt}`)).catch(() => showToast(`CPF/CNPJ: ${txt}`));
   }
@@ -2446,14 +2447,24 @@ CNPJ 12.345.678/0001-90 tá na Av Central 400 em Palhoça"></textarea>
       document.getElementById('rel-dia-ordens-sub').textContent = `${d.listaPeriodo.length} ordem(ns) • Gastos: ${formatMoney(d.kpis.totalGastos)} • Lucro: ${formatMoney(d.kpis.lucroPeriodo)}`;
       document.getElementById('rel-dia-ordens-tbody').innerHTML = !d.listaPeriodo.length
         ? `<tr><td colspan="6" class="empty-state">Nenhuma ordem registrada em ${d.periodoTexto}.</td></tr>`
-        : d.listaPeriodo.map(o => `<tr>
-            <td><strong>${escapeHtml(o.numero)}</strong></td>
-            <td>${formatDateBr(o.data)}</td>
-            <td>${escapeHtml(o.cliente?.nome) || '<span style="color:#94a3b8">(Não informado)</span>'}</td>
-            <td>${(o.itens && o.itens.length) ? o.itens.map(i => `${i.qtd}x ${escapeHtml(i.produto)}`).join(', ') : '—'}</td>
-            <td>${badgeStatus(o.status)}</td>
-            <td style="text-align:right;"><strong>${formatMoney(o.total)}</strong></td>
-          </tr>`).join('');
+        : d.listaPeriodo.map(o => {
+            const cliCad = o.clienteId ? clientes.find(c => c.id === o.clienteId) : null;
+            const cpfDoc = o.cliente?.cpfCnpj || cliCad?.cpfCnpj || '';
+            const cpfHtml = cpfDoc
+              ? `<div style="font-size:0.78rem; color:var(--muted); cursor:pointer; margin-top:2px;" onclick="copiarCpfOs('${o.id}')" title="Toque para copiar CPF/CNPJ">📋 ${escapeHtml(cpfDoc)}</div>`
+              : '';
+            return `<tr>
+              <td><strong>${escapeHtml(o.numero)}</strong></td>
+              <td>${formatDateBr(o.data)}</td>
+              <td>
+                <div>${escapeHtml(o.cliente?.nome) || '<span style="color:#94a3b8">(Não informado)</span>'}</div>
+                ${cpfHtml}
+              </td>
+              <td>${(o.itens && o.itens.length) ? o.itens.map(i => `${i.qtd}x ${escapeHtml(i.produto)}`).join(', ') : '—'}</td>
+              <td>${badgeStatus(o.status)}</td>
+              <td style="text-align:right;"><strong>${formatMoney(o.total)}</strong></td>
+            </tr>`;
+          }).join('');
     } else {
       diaCard.style.display = 'none';
     }
