@@ -1,8 +1,10 @@
-const CACHE_NAME = 'sistema-os-offline-v2';
+const CACHE_NAME = 'sistema-os-offline-v3';
 
 const LOCAL_ASSETS = [
   './',
   './index.html',
+  './style.css',
+  './app.js',
   './manifest.json',
   './icon.svg'
 ];
@@ -57,7 +59,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Abre instantaneamente do cache no celular e atualiza em segundo plano
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
