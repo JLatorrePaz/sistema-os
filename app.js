@@ -3,6 +3,7 @@ const PRECOS_AFIACAO = [70, 50, 45, 40];
 const OPCOES_STATUS = ['Concluída - NF não emitida', 'Concluída', 'Concluída - Erro CPF/CNPJ'];
 const HORARIOS_PADRAO = ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00'];
 const SAVED_EMAIL_KEY = 'plataforma_saved_email_v1';
+const DARK_MODE_KEY = 'plataforma_dark_mode_v1';
 const NOMES_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const DIAS_SEMANA = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
 const PAGE_SIZE = 50;
@@ -48,7 +49,7 @@ let gemHistorico = [], gemRespostasTexto = {}, gemOcupado = false;
 let campanhaFila = [], campanhaIndex = 0, campanhaContadorEnvios = 0, bulkIaAlteracoes = [];
 const chartInstances = { diario: null, semanal: null, mensal: null, anual: null, status: null };
 
-// ================= UTILITÁRIOS =================
+// ================= UTILITÁRIOS & TEMA =================
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function escapeHtml(s) { return (s === null || s === undefined) ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function normText(s) { return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
@@ -70,6 +71,17 @@ function showToast(msg, type = 'success') {
   const c = document.getElementById('toast-container'), el = document.createElement('div');
   el.className = `toast ${type}`; el.textContent = msg; c.appendChild(el);
   setTimeout(() => el.remove(), 3500);
+}
+function aplicarTema(escuro) {
+  document.body.classList.toggle('dark', escuro);
+  const btn = document.getElementById('btn-theme-toggle');
+  if (btn) btn.textContent = escuro ? '☀️' : '🌙';
+}
+function toggleDarkMode() {
+  const escuro = !document.body.classList.contains('dark');
+  localStorage.setItem(DARK_MODE_KEY, escuro ? '1' : '0');
+  aplicarTema(escuro);
+  if (document.getElementById('tab-relatorios').classList.contains('active')) renderRelatorios();
 }
 async function fetchComTimeout(url, options = {}, ms = 35000) {
   const controller = new AbortController();
@@ -184,7 +196,7 @@ function onCliCpfCnpjInput() {
   } else if (dig.length < 14) cnpjConsultadoCli = '';
 }
 
-// ================= WHATSAPP E AÇÕES RÁPIDAS OS =================
+// ================= WHATSAPP & AÇÕES RÁPIDAS OS =================
 function copiarCpfOs(osId) {
   const o = ordens.find(x => x.id === osId);
   const cliCad = o?.clienteId ? clientes.find(c => c.id === o.clienteId) : null;
@@ -1048,9 +1060,22 @@ function calcularDadosRelatorio() {
   return { range, listaPeriodo, gastosPeriodo, erroDocOrdens, periodoTexto, mesNome, anoSel, kpis:{ totalPeriodo, qtdPeriodo, totalGastos, qtdGastos:gastosPeriodo.length, lucroPeriodo, totalAfiacao, qtdAfiacao, totalVendas, qtdVendas, ticketMedio, qtdSemNfPeriodo, qtdErroDocPeriodo }, diario:{labels:diarioLabels,valores:diarioValores}, semanal:{labels:semanalLabels,valores:semanalValores}, mensal:{labels:mensalLabels,valores:mensalValores}, anual:{labels:anualLabels,valores:anualValores}, statusContagem, topProdutos:Object.values(prodMap).sort((a,b)=>b.total-a.total) };
 }
 function createOrUpdateChart(k, id, cfg) { if (typeof Chart === 'undefined') return; if (chartInstances[k]) chartInstances[k].destroy(); chartInstances[k] = new Chart(document.getElementById(id).getContext('2d'), cfg); }
-function tooltipMoneyOptions(extraOpts = {}) { return { responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:c=>` ${formatMoney(c.parsed.y)}` } } }, scales:{ y:{ beginAtZero:true, ticks:{ callback:v=>'R$ '+Number(v).toLocaleString('pt-BR') } } }, ...extraOpts }; }
+function tooltipMoneyOptions(extraOpts = {}) {
+  const dark = document.body.classList.contains('dark');
+  const txtCol = dark ? '#94a3b8' : '#64748b';
+  const gridCol = dark ? 'rgba(148,163,184,0.15)' : 'rgba(15,23,42,0.08)';
+  return {
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:c=>` ${formatMoney(c.parsed.y)}` } } },
+    scales:{
+      x:{ ticks:{ color:txtCol }, grid:{ color:gridCol } },
+      y:{ beginAtZero:true, ticks:{ color:txtCol, callback:v=>'R$ '+Number(v).toLocaleString('pt-BR') }, grid:{ color:gridCol } }
+    },
+    ...extraOpts
+  };
+}
 function renderRelatorios() {
-  const d = calcularDadosRelatorio();
+  const d = calcularDadosRelatorio(), dark = document.body.classList.contains('dark');
   document.getElementById('kpi-1-label').textContent = d.range.ativo ? `Faturamento (${d.periodoTexto})` : (relModo==='mes'?`Faturamento (${d.mesNome}/${d.anoSel})`:(relModo==='ano'?`Faturamento (${d.anoSel})`:'Faturamento Total'));
   document.getElementById('kpi-1-val').textContent = formatMoney(d.kpis.totalPeriodo);
   document.getElementById('kpi-1-sub').textContent = `${d.kpis.qtdPeriodo} ${d.range.isSingle ? 'OS no dia' : 'OS no período'}`;
@@ -1112,7 +1137,11 @@ function renderRelatorios() {
   } else {
     createOrUpdateChart('anual','chart-anual',{ type:'bar', data:{ labels:d.anual.labels, datasets:[{ data:d.anual.valores, backgroundColor:'rgba(217,119,6,0.82)', borderColor:'#b45309', borderWidth:1, borderRadius:6 }] }, options:tooltipMoneyOptions() });
   }
-  createOrUpdateChart('status','chart-status',{ type:'doughnut', data:{ labels:['Concluída','Concluída - NF não emitida','Erro CPF/CNPJ (NF)'], datasets:[{ data:[d.statusContagem['Concluída'], d.statusContagem['Concluída - NF não emitida'], d.statusContagem['Concluída - Erro CPF/CNPJ']], backgroundColor:['#22c55e','#f97316','#ef4444'], borderWidth:2, borderColor:'#fff' }] }, options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'bottom' } } } });
+  createOrUpdateChart('status','chart-status',{
+    type:'doughnut',
+    data:{ labels:['Concluída','Concluída - NF não emitida','Erro CPF/CNPJ (NF)'], datasets:[{ data:[d.statusContagem['Concluída'], d.statusContagem['Concluída - NF não emitida'], d.statusContagem['Concluída - Erro CPF/CNPJ']], backgroundColor:['#22c55e','#f97316','#ef4444'], borderWidth:2, borderColor: dark ? '#111827' : '#fff' }] },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'bottom', labels:{ color: dark ? '#cbd5e1' : '#334155' } } } }
+  });
   document.getElementById('rel-top-produtos-tbody').innerHTML = !d.topProdutos.length ? `<tr><td colspan="3" class="empty-state">Nenhum item faturado neste período.</td></tr>`
     : d.topProdutos.map(p => `<tr><td><strong>${escapeHtml(p.nome)}</strong></td><td style="text-align:center;">${p.qtd}</td><td style="text-align:right;"><strong>${formatMoney(p.total)}</strong></td></tr>`).join('');
 }
@@ -1167,7 +1196,7 @@ function formatGeminiMarkdown(raw) {
   let html = escapeHtml(raw || '');
   html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
   html = html.replace(/(^|[^*])\*([^*\n]+?)\*/g, '$1<em>$2</em>');
-  html = html.replace(/`([^`\n]+?)`/g, '<code style="background:#e2e8f0;padding:0 4px;border-radius:4px;">$1</code>');
+  html = html.replace(/`([^`\n]+?)`/g, '<code>$1</code>');
   return html.replace(/\n/g, '<br>');
 }
 function copiarRespostaGemini(msgId) { const txt = gemRespostasTexto[msgId]; if (!txt) return; navigator.clipboard.writeText(txt).then(() => showToast('Resposta copiada!')).catch(() => showToast('Não foi possível copiar.', 'error')); }
@@ -1493,6 +1522,7 @@ function restaurarBackupJson(event) {
 }
 
 function init() {
+  aplicarTema(localStorage.getItem(DARK_MODE_KEY) === '1');
   const savedEmail = localStorage.getItem(SAVED_EMAIL_KEY); if (savedEmail) document.getElementById('auth-email').value = savedEmail;
   document.getElementById('rel-mes').value = String(new Date().getMonth() + 1).padStart(2, '0');
   popularAnosRelatorio(); resetOsForm(); resetGastoForm();

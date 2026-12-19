@@ -190,4 +190,65 @@ tbody tr:hover { background:#f8fafc; }
 .toast.error { border-left:4px solid var(--danger); }
 .toast.warn { border-left:4px solid var(--warning); }
 @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
-.empty-state { text-align:center; padding:2.2rem 1rem; color:var(--muted); font-size:0.95rem; }
+.empty-state { text-align:center; padding:2.2rem 1rem; color:var(--muted); font-size:0.95rem; }/* ================= MODO ESCURO (DARK MODE) ================= */
+body.dark {
+  --bg: #0b1120;
+  --card: #111827;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --border: #334155;
+  --border-light: #1e293b;
+}
+body.dark header { background: #020617; border-bottom: 1px solid #1e293b; }
+body.dark .auth-card,
+body.dark .kpi-card,
+body.dark .ag-modal-box,
+body.dark .gem-modal-box,
+body.dark .camp-box,
+body.dark .bulk-box,
+body.dark .cal-day,
+body.dark .slot-row,
+body.dark .gem-msg.ai,
+body.dark .cli-search-results,
+body.dark .os-items-table tr,
+body.dark .rel-mode-btn.active,
+body.dark .auth-tab-btn.active,
+body.dark .btn-outline { background: var(--card); color: var(--text); }
+body.dark .btn-outline { border-color: var(--border); }
+body.dark input,
+body.dark select,
+body.dark textarea { background: #0f172a; color: var(--text); border-color: var(--border); }
+body.dark .auth-tabs,
+body.dark .rel-mode-tabs,
+body.dark .auth-remember-box,
+body.dark .os-totals-box,
+body.dark .slot-details,
+body.dark .ag-item,
+body.dark .gem-chat-box,
+body.dark .camp-cli-scroll,
+body.dark .camp-esteira-card,
+body.dark .price-chip,
+body.dark th,
+body.dark .cal-day.empty,
+body.dark tbody tr:hover,
+body.dark .btn-outline:hover,
+body.dark .cli-result-item:hover,
+body.dark .camp-cli-row:hover,
+body.dark .cal-day:hover { background: #1e293b; color: var(--text); }
+body.dark label,
+body.dark th { color: #cbd5e1; }
+body.dark .price-chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+body.dark .ig-link { background: rgba(190,24,93,0.22); border-color: rgba(244,114,182,0.4); color: #f9a8d4; }
+body.dark .cli-status-banner.found { background: rgba(22,163,74,0.18); border-color: rgba(134,239,172,0.35); color: #86efac; }
+body.dark .cli-status-banner.new { background: rgba(217,119,6,0.18); border-color: rgba(253,186,116,0.35); color: #fdba74; }
+body.dark .ag-item.atendido { background: rgba(22,163,74,0.14); }
+body.dark .camp-pause-alert { background: rgba(217,119,6,0.2); border-color: rgba(253,186,116,0.4); color: #fed7aa; }
+body.dark .toast { background: #1e293b; border: 1px solid #334155; }
+body.dark code { background: #0f172a !important; color: #93c5fd !important; padding: 1px 5px; border-radius: 4px; }
+body.dark [style*="background:#f8fafc"],
+body.dark [style*="background:#fff"],
+body.dark [style*="background: #fff"] { background: #1e293b !important; }
+body.dark [style*="background:#eff6ff"] { background: rgba(37,99,235,0.16) !important; border-color: rgba(96,165,250,0.35) !important; color: #bfdbfe !important; }
+body.dark [style*="background:#f0fdf4"] { background: rgba(22,163,74,0.15) !important; }
+body.dark [style*="background:#fff7ed"] { background: rgba(217,119,6,0.16) !important; color: #fed7aa !important; }
+body.dark [style*="color:#334155"] { color: #cbd5e1 !important; }
