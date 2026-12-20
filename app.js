@@ -206,9 +206,35 @@ function copiarCpfOs(osId) {
 }
 function abrirWhatsApp(telefone, mensagem) {
   const dig = onlyDigits(telefone);
-  if (dig.length < 10) { showToast('Cadastre um telefone válido com DDD para enviar no WhatsApp.', 'error'); return; }
+  if (dig.length < 10) { 
+    showToast('Cadastre um telefone válido com DDD para enviar no WhatsApp.', 'error'); 
+    return; 
+  }
   const num = (dig.startsWith('55') && dig.length >= 12) ? dig : `55${dig}`;
-  window.open(`https://api.whatsapp.com/send?phone=${num}&text=${encodeURIComponent(mensagem)}`, '_blank');
+  const textoCodificado = encodeURIComponent(mensagem);
+
+  // Detecta se está no celular (Android ou iPhone)
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+  if (isMobile) {
+    // 1. No celular: chama o app nativo direto, sem passar por site web intermediário da Meta
+    const urlApp = `whatsapp://send?phone=${num}&text=${textoCodificado}`;
+    const a = document.createElement('a');
+    a.href = urlApp;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+    // Fallback: se por acaso o app nativo não responder em 1.5s, abre o link web com a barra obrigatória /send/?
+    setTimeout(() => {
+      if (document.hasFocus()) {
+        window.open(`https://api.whatsapp.com/send/?phone=${num}&text=${textoCodificado}`, '_blank');
+      }
+    }, 1500);
+  } else {
+    // 2. No Computador: link com a barra final "/send/?" obrigatória para não sofrer redirect
+    window.open(`https://api.whatsapp.com/send/?phone=${num}&text=${textoCodificado}`, '_blank');
+  }
 }
 function abrirWhatsAppOs(osId) {
   const o = ordens.find(x => x.id === osId); if (!o) return;
