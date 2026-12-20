@@ -208,7 +208,7 @@ function abrirWhatsApp(telefone, mensagem) {
   const dig = onlyDigits(telefone);
   if (dig.length < 10) { showToast('Cadastre um telefone válido com DDD para enviar no WhatsApp.', 'error'); return; }
   const num = (dig.startsWith('55') && dig.length >= 12) ? dig : `55${dig}`;
-  window.open(`https://wa.me/${num}?text=${encodeURIComponent(mensagem)}`, '_blank');
+  window.open(`https://api.whatsapp.com/send?phone=${num}&text=${encodeURIComponent(mensagem)}`, '_blank');
 }
 function abrirWhatsAppOs(osId) {
   const o = ordens.find(x => x.id === osId); if (!o) return;
