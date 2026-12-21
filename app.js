@@ -2269,10 +2269,43 @@ function extrairCidadeAgenda(a, cidadesConhecidas) {
   return '';
 }
 
+const ABREVIACOES_CIDADES_CAL = {
+  'porto alegre': 'POA',
+  'florianopolis': 'Floripa',
+  'caxias do sul': 'Caxias',
+  'sao leopoldo': 'S. Leop.',
+  'novo hamburgo': 'N. Hamb.',
+  'passo fundo': 'P. Fundo',
+  'bento goncalves': 'Bento',
+  'capao da canoa': 'Capão',
+  'santa maria': 'Stª Maria',
+  'sapucaia do sul': 'Sapucaia',
+  'sapucaia': 'Sapucaia',
+  'cachoeirinha': 'Cachoeir.',
+  'charqueadas': 'Charquead.',
+  'salto do jacui': 'S. Jacuí',
+  'santo antonio da patrulha': 'S. Antônio',
+  'nao-me-toque': 'Não-Me-Toq.',
+  'nao me toque': 'Não-Me-Toq.',
+  'balneario camboriu': 'BC',
+  'baln camboriu': 'BC'
+};
+
+function formatarCidadeBadgeCalendario(nome, isMobile = false) {
+  if (!nome) return '';
+  const k = normText(nome);
+  if (ABREVIACOES_CIDADES_CAL[k]) return ABREVIACOES_CIDADES_CAL[k];
+  if (isMobile && nome.length > 9) {
+    return nome.slice(0, 8) + '.';
+  }
+  return nome;
+}
+
 function renderAgenda() {
   document.getElementById('ag-mes-titulo').textContent = `${NOMES_MESES[agMesAtual]} ${agAnoAtual}`;
   const primeiroDiaSem = new Date(agAnoAtual, agMesAtual, 1).getDay(), totalDias = new Date(agAnoAtual, agMesAtual + 1, 0).getDate();
   const hoje = todayIso(), mesStr = String(agMesAtual + 1).padStart(2, '0');
+  const isMobile = window.innerWidth <= 540;
 
   const cidadesConhecidas = Array.from(new Set(clientes.map(c => titleCaseBr(String(c.cidade || '').trim())).filter(Boolean))).sort((a, b) => b.length - a.length);
   const porDia = {};
@@ -2296,13 +2329,21 @@ function renderAgenda() {
     const iso = `${agAnoAtual}-${mesStr}-${String(d).padStart(2, '0')}`;
     const info = porDia[iso];
     const cls = ['cal-day', iso === hoje ? 'today' : '', iso === agDiaSel ? 'selected' : ''].filter(Boolean).join(' ');
-    let badgeHtml = '<span style="height:16px;"></span>';
+    let badgeHtml = '<span style="height:14px;"></span>';
     let tip = '';
     if (info) {
       const cids = Array.from(info.cidades.values()).sort((a, b) => b.qtd - a.qtd || a.nome.localeCompare(b.nome));
       if (cids.length) {
-        const linhas = cids.map(c => `<span class="cal-badge">${escapeHtml(c.nome)} ${c.qtd}</span>`);
-        if (info.semCidade > 0) linhas.push(`<span class="cal-badge cal-badge-more">Sem cid. ${info.semCidade}</span>`);
+        const limiteBadges = isMobile ? 3 : 5;
+        const cidsExibir = cids.slice(0, limiteBadges);
+        const linhas = cidsExibir.map(c => `<span class="cal-badge">${escapeHtml(formatarCidadeBadgeCalendario(c.nome, isMobile))} ${c.qtd}</span>`);
+        const restantesCid = cids.length - cidsExibir.length;
+        if (restantesCid > 0) {
+          const cliRestantes = cids.slice(limiteBadges).reduce((s, c) => s + c.qtd, 0);
+          linhas.push(`<span class="cal-badge cal-badge-more">+${restantesCid} cid (${cliRestantes})</span>`);
+        } else if (info.semCidade > 0) {
+          linhas.push(`<span class="cal-badge cal-badge-more">Sem cid. ${info.semCidade}</span>`);
+        }
         badgeHtml = `<div class="cal-cities">${linhas.join('')}</div>`;
         tip = cids.map(c => `${c.nome} ${c.qtd}`).join(' - ') + (info.semCidade > 0 ? ` - Sem cidade ${info.semCidade}` : '');
       } else {
