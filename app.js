@@ -2726,18 +2726,110 @@ function atualizarCamadasEListaMapa() {
   renderListaLateralMapa();
 }
 
+const NOME_ESTADO_POR_UF = {
+  AC:'Acre', AL:'Alagoas', AP:'Amapá', AM:'Amazonas', BA:'Bahia', CE:'Ceará',
+  DF:'Distrito Federal', ES:'Espírito Santo', GO:'Goiás', MA:'Maranhão', MT:'Mato Grosso',
+  MS:'Mato Grosso do Sul', MG:'Minas Gerais', PA:'Pará', PB:'Paraíba', PR:'Paraná',
+  PE:'Pernambuco', PI:'Piauí', RJ:'Rio de Janeiro', RN:'Rio Grande do Norte',
+  RS:'Rio Grande do Sul', RO:'Rondônia', RR:'Roraima', SC:'Santa Catarina',
+  SP:'São Paulo', SE:'Sergipe', TO:'Tocantins'
+};
+const UF_POR_DDD = {
+  '51':'RS','53':'RS','54':'RS','55':'RS',
+  '47':'SC','48':'SC','49':'SC',
+  '41':'PR','42':'PR','43':'PR','44':'PR','45':'PR','46':'PR',
+  '11':'SP','12':'SP','13':'SP','14':'SP','15':'SP','16':'SP','17':'SP','18':'SP','19':'SP',
+  '21':'RJ','22':'RJ','24':'RJ','27':'ES','28':'ES',
+  '31':'MG','32':'MG','33':'MG','34':'MG','35':'MG','37':'MG','38':'MG'
+};
+const ALIAS_CIDADES_MAPA = {
+  'floripa': { cidade: 'Florianópolis', uf: 'SC' },
+  'poa': { cidade: 'Porto Alegre', uf: 'RS' },
+  'bg': { cidade: 'Bento Gonçalves', uf: 'RS' },
+  'caxias': { cidade: 'Caxias do Sul', uf: 'RS' },
+  'capao': { cidade: 'Capão da Canoa', uf: 'RS' },
+  'sao sepe': { cidade: 'São Sepé', uf: 'RS' },
+  'sao jose': { cidade: 'São José', uf: 'SC' },
+  'santo antonio da patrulha': { cidade: 'Santo Antônio da Patrulha', uf: 'RS' },
+  'nao-me-toque': { cidade: 'Não-Me-Toque', uf: 'RS' },
+  'nao me toque': { cidade: 'Não-Me-Toque', uf: 'RS' },
+  'cavhoeirinha': { cidade: 'Cachoeirinha', uf: 'RS' }
+};
+
+function inferirUfRegiaoMapa(r) {
+  if (r.estado && r.estado.length === 2 && NOME_ESTADO_POR_UF[r.estado.toUpperCase()]) {
+    return r.estado.toUpperCase();
+  }
+  const contagem = {};
+  (r.clientes || []).forEach(it => {
+    const tk = normalizarTelefoneChave(it.cliente?.telefone);
+    const uf = tk ? UF_POR_DDD[tk.slice(0, 2)] : '';
+    if (uf) contagem[uf] = (contagem[uf] || 0) + 1;
+  });
+  const top = Object.entries(contagem).sort((a, b) => b[1] - a[1])[0];
+  if (top) return top[0];
+  const alias = ALIAS_CIDADES_MAPA[r.key];
+  return alias ? alias.uf : '';
+}
+
+function coordCacheValidaParaUf(coord, ufEsperada) {
+  if (!coord || typeof coord.lat !== 'number' || typeof coord.lng !== 'number') return false;
+  if (!coord.uf) return false; // cache antigo (antes da trava por UF/DDD)
+  if (ufEsperada && coord.uf !== ufEsperada) return false;
+  if (ufEsperada === 'RS' && (coord.lat > -26.8 || coord.lat < -34.0)) return false;
+  if (ufEsperada === 'SC' && (coord.lat > -25.8 || coord.lat < -29.6)) return false;
+  return true;
+}
+
+function escolherMelhorResultadoNominatim(arr, ufEsperada) {
+  if (!Array.isArray(arr) || !arr.length) return null;
+  const tiposCidade = new Set(['city', 'town', 'municipality', 'village', 'administrative']);
+  const scored = arr.map(item => {
+    const a = item.address || {};
+    const candUf = estadoParaUf(a.state || (a['ISO3166-2-lvl4'] || '').split('-')[1] || '');
+    let score = Number(item.importance || 0) * 10;
+    if (tiposCidade.has(item.addresstype) || tiposCidade.has(item.type)) score += 25;
+    if (ufEsperada) {
+      if (candUf === ufEsperada) score += 100;
+      else score -= 80;
+    } else {
+      if (candUf === 'RS') score += 30;
+      else if (candUf === 'SC') score += 25;
+      else if (candUf === 'PR') score += 10;
+    }
+    return { item, candUf, score };
+  }).sort((a, b) => b.score - a.score);
+
+  const melhor = scored[0];
+  if (ufEsperada && melhor.candUf && melhor.candUf !== ufEsperada) return null;
+  return melhor;
+}
+
+async function limparCacheERemapearMapa() {
+  if (mapaGeocodingAtivo) { showToast('Aguarde a busca atual terminar.', 'warn'); return; }
+  if (!navigator.onLine) { showToast('Conecte-se à internet para remapear as cidades.', 'error'); return; }
+  if (!confirm('Apagar os pinos antigos das cidades e buscar todos novamente usando Estado (UF) / DDD?')) return;
+  mapaCidadesCache = {};
+  localStorage.removeItem(MAPA_CACHE_KEY);
+  if (currentUser) {
+    try { await userRef().collection('config').doc('mapa_cidades').set({}); } catch {}
+  }
+  atualizarCamadasEListaMapa();
+  mapearNovasCidades(true);
+}
+
 async function mapearNovasCidades(manual = false) {
   if (mapaGeocodingAtivo) return;
   if (!navigator.onLine) { if (manual) showToast('Sem internet para localizar novas cidades.', 'error'); return; }
   const regioes = obterRegioesMapa();
-  const faltantes = regioes.filter(r => !mapaCidadesCache[r.key]);
+  const faltantes = regioes.filter(r => !coordCacheValidaParaUf(mapaCidadesCache[r.key], inferirUfRegiaoMapa(r)));
   const stBar = document.getElementById('mapa-status-bar'), btn = document.getElementById('btn-mapa-sync');
 
   if (!faltantes.length) {
     if (stBar && !mapaRegiaoSelecionada && !mapaProspects.length) {
-      stBar.textContent = `✅ Todas as ${regioes.length} região(ões) prontas no mapa.`;
+      stBar.textContent = `✅ Todas as ${regioes.length} região(ões) validadas no mapa.`;
     }
-    if (manual) showToast('Todas as cidades já estão mapeadas!');
+    if (manual) showToast('Todas as cidades já estão mapeadas no estado certo!');
     return;
   }
 
@@ -2747,17 +2839,34 @@ async function mapearNovasCidades(manual = false) {
   let achou = false;
   for (let i = 0; i < faltantes.length; i++) {
     const r = faltantes[i];
-    if (stBar) stBar.textContent = `⏳ Localizando cidade (${i + 1}/${faltantes.length}): ${r.cidade}${r.estado ? ` - ${r.estado}` : ''}...`;
-    const q = [r.cidade, r.estado, 'Brasil'].filter(Boolean).join(', ');
+    const ufEsp = inferirUfRegiaoMapa(r);
+    const alias = ALIAS_CIDADES_MAPA[r.key];
+    const cidBusca = (alias && (!ufEsp || alias.uf === ufEsp)) ? alias.cidade : r.cidade;
+    if (stBar) stBar.textContent = `⏳ Localizando cidade (${i + 1}/${faltantes.length}): ${cidBusca}${ufEsp ? ` - ${ufEsp}` : ''}...`;
+
+    let melhor = null;
     try {
-      const res = await fetchComTimeout(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`, {}, 8000);
-      if (res.ok) {
-        const arr = await res.json();
-        if (arr && arr[0]) {
-          mapaCidadesCache[r.key] = { lat: parseFloat(arr[0].lat), lng: parseFloat(arr[0].lon), label: r.estado ? `${r.cidade} - ${r.estado}` : r.cidade };
-          achou = true;
-          if ((i + 1) % 4 === 0) atualizarPinosMapa();
-        }
+      if (ufEsp && NOME_ESTADO_POR_UF[ufEsp]) {
+        const res1 = await fetchComTimeout(`https://nominatim.openstreetmap.org/search?format=json&limit=6&addressdetails=1&countrycodes=br&city=${encodeURIComponent(cidBusca)}&state=${encodeURIComponent(NOME_ESTADO_POR_UF[ufEsp])}`, {}, 8000);
+        if (res1.ok) melhor = escolherMelhorResultadoNominatim(await res1.json(), ufEsp);
+      }
+      if (!melhor) {
+        const q = [cidBusca, ufEsp ? NOME_ESTADO_POR_UF[ufEsp] : '', 'Brasil'].filter(Boolean).join(', ');
+        const res2 = await fetchComTimeout(`https://nominatim.openstreetmap.org/search?format=json&limit=6&addressdetails=1&countrycodes=br&q=${encodeURIComponent(q)}`, {}, 8000);
+        if (res2.ok) melhor = escolherMelhorResultadoNominatim(await res2.json(), ufEsp);
+      }
+      if (melhor) {
+        const ufFinal = melhor.candUf || ufEsp || '';
+        mapaCidadesCache[r.key] = {
+          lat: parseFloat(melhor.item.lat),
+          lng: parseFloat(melhor.item.lon),
+          label: ufFinal ? `${cidBusca} - ${ufFinal}` : cidBusca,
+          uf: ufFinal
+        };
+        achou = true;
+        if ((i + 1) % 4 === 0) atualizarPinosMapa();
+      } else {
+        delete mapaCidadesCache[r.key];
       }
     } catch {}
     if (i < faltantes.length - 1) await new Promise(res => setTimeout(res, 1100));
@@ -2768,11 +2877,10 @@ async function mapearNovasCidades(manual = false) {
     if (currentUser) userRef().collection('config').doc('mapa_cidades').set(mapaCidadesCache).catch(() => {});
     atualizarCamadasEListaMapa();
   }
-  if (stBar) stBar.textContent = `✅ Mapa atualizado (${Object.keys(mapaCidadesCache).length} cidade(s) em cache).`;
+  if (stBar) stBar.textContent = `✅ Mapa atualizado (${Object.keys(mapaCidadesCache).length} cidade(s) validadas por UF/DDD).`;
   if (btn) { btn.disabled = false; btn.textContent = '🔄 Mapear Cidades Novas'; }
   mapaGeocodingAtivo = false;
 }
-
 function atualizarPinosMapa() {
   if (!leafletMap || !mapaLayerCidades || !mapaLayerClientes || !mapaLayerProspects) return;
   mapaLayerCidades.clearLayers();
