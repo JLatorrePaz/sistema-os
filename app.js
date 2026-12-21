@@ -48,7 +48,10 @@ let agMesAtual = new Date().getMonth(), agAnoAtual = new Date().getFullYear(), a
 let osNumeroSugerido = '', osClienteTravadoId = '', cnpjConsultadoCli = '', cnpjConsultadoOs = '';
 let gemHistorico = [], gemRespostasTexto = {}, gemOcupado = false;
 let campanhaFila = [], campanhaIndex = 0, campanhaContadorEnvios = 0, bulkIaAlteracoes = [], roteiroIaLista = [];
-let mapaCidadesCache = {}, leafletMap = null, mapaLayerCidades = null, mapaLayerClientes = null, mapaRegiaoSelecionada = '', mapaGeocodingAtivo = false;
+let mapaCidadesCache = {}, leafletMap = null, mapaLayerCidades = null, mapaLayerClientes = null, mapaLayerProspects = null;
+let mapaRegiaoSelecionada = '', mapaGeocodingAtivo = false, mapaPinandoRuas = false;
+let mapaProspects = [], mapaProspectsBuscando = false, mapaPinAtivoId = '';
+let mapaClienteMarkers = {}, mapaProspectMarkers = {};
 let fichaClienteAtualId = '';
 const chartInstances = { diario: null, semanal: null, mensal: null, anual: null, status: null, fichaEvolucao: null, fichaDivisao: null };
 
@@ -69,6 +72,11 @@ function diasDesde(iso) {
   const dt = new Date(y, m - 1, d), hoje = new Date();
   const h0 = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
   return Math.round((h0 - dt) / 86400000);
+}
+function distanciaMetros(lat1, lng1, lat2, lng2) {
+  const R = 6371000, dLat = (lat2 - lat1) * Math.PI / 180, dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 function showToast(msg, type = 'success') {
   const c = document.getElementById('toast-container'), el = document.createElement('div');
@@ -339,7 +347,8 @@ function userRef() { return db.collection('usuarios').doc(currentUser.uid); }
 function pararEscutaNuvem() {
   [unsubClientes, unsubOrdens, unsubAgenda, unsubGastos, unsubEmpresa, unsubMapa].forEach(u => { if (u) u(); });
   clientes = []; ordens = []; agenda = []; gastos = []; empresa = {};
-  osClienteTravadoId = ''; fichaClienteAtualId = ''; pendingClientes = false; pendingOrdens = false; pendingAgenda = false; pendingGastos = false;
+  osClienteTravadoId = ''; fichaClienteAtualId = ''; mapaRegiaoSelecionada = ''; mapaProspects = []; mapaPinAtivoId = '';
+  pendingClientes = false; pendingOrdens = false; pendingAgenda = false; pendingGastos = false;
 }
 function iniciarEscutaNuvem(uid) {
   pararEscutaNuvem();
@@ -386,7 +395,7 @@ function iniciarEscutaNuvem(uid) {
     if (doc.exists) {
       mapaCidadesCache = { ...mapaCidadesCache, ...(doc.data() || {}) };
       localStorage.setItem(MAPA_CACHE_KEY, JSON.stringify(mapaCidadesCache));
-      if (document.getElementById('tab-mapa').classList.contains('active')) atualizarPinosMapa();
+      if (document.getElementById('tab-mapa').classList.contains('active')) atualizarCamadasEListaMapa();
     }
   });
 }
@@ -606,7 +615,6 @@ function renderFichaCliente(cliId) {
     <button type="button" class="btn btn-outline btn-sm" onclick="editarCliDaFicha('${c.id}')">✏️ Editar Cadastro</button>
   `;
 
-  // KPIs
   document.getElementById('ficha-kpi-total').textContent = formatMoney(st.totalGasto);
   document.getElementById('ficha-kpi-total-sub').textContent = `${st.qtdOs} OS • Ticket: ${formatMoney(st.ticketMedio)}`;
   document.getElementById('ficha-kpi-afiacao').textContent = formatMoney(st.valorAfiacao);
@@ -619,13 +627,11 @@ function renderFichaCliente(cliId) {
   document.getElementById('ficha-kpi-reclamacoes').textContent = ocorrencias.length;
   document.getElementById('ficha-kpi-reclamacoes-sub').textContent = `${ocAbertas} em aberto • ${ocResolvidas} resolvida(s)`;
 
-  // Popular select de OS do formulário de ocorrências preservando seleção se formulário aberto
   const selOs = document.getElementById('ficha-oc-os');
   const valOsAtual = selOs.value;
   selOs.innerHTML = `<option value="">Geral / Sem OS vinculada</option>` + st.osList.map(o => `<option value="${escapeHtml(o.numero)}">${escapeHtml(o.numero)} (${formatDateBr(o.data)} - ${formatMoney(o.total)})</option>`).join('');
   if (valOsAtual && Array.from(selOs.options).some(op => op.value === valOsAtual)) selOs.value = valOsAtual;
 
-  // Lista de Reclamações / Ocorrências
   const ocListaEl = document.getElementById('ficha-oc-lista');
   if (!ocorrencias.length) {
     ocListaEl.innerHTML = `<div class="empty-state" style="padding:1rem;">Nenhuma reclamação ou ocorrência registrada para este cliente.</div>`;
@@ -652,7 +658,6 @@ function renderFichaCliente(cliId) {
     }).join('') + `</div>`;
   }
 
-  // Histórico de OS
   document.getElementById('ficha-os-count').textContent = `${st.osList.length} ordem(ns) encontrada(s)`;
   document.getElementById('ficha-os-tbody').innerHTML = !st.osList.length
     ? `<tr><td colspan="6" class="empty-state">Nenhuma Ordem de Serviço registrada para este cliente.</td></tr>`
@@ -675,7 +680,6 @@ function renderFichaCliente(cliId) {
         </tr>`;
       }).join('');
 
-  // Histórico na Agenda
   document.getElementById('ficha-ag-count').textContent = `${st.agList.length} agendamento(s) encontrado(s)`;
   document.getElementById('ficha-ag-tbody').innerHTML = !st.agList.length
     ? `<tr><td colspan="4" class="empty-state">Nenhum agendamento encontrado para este cliente.</td></tr>`
@@ -686,7 +690,6 @@ function renderFichaCliente(cliId) {
         <td>${escapeHtml(a.observacao || '—')}</td>
       </tr>`).join('');
 
-  // Gráficos (renderizados após o layout do modal estar visível)
   requestAnimationFrame(() => {
     if (fichaClienteAtualId === cliId && document.getElementById('cliente-ficha-modal').classList.contains('open')) {
       renderGraficosFicha(st);
@@ -701,7 +704,6 @@ function renderGraficosFicha(st) {
   const gridCol = dark ? '#2a3a2f' : '#c0c0c0';
   const borderBar = dark ? '#0c120e' : '#000';
 
-  // Gráfico 1: Evolução (por atendimento até 15 OS, ou agrupado por mês se > 15)
   const labels = [], dataAfi = [], dataVen = [], dataOut = [];
   if (st.osChrono.length <= 15) {
     document.getElementById('ficha-chart-evolucao-sub').textContent = st.osChrono.length
@@ -763,7 +765,6 @@ function renderGraficosFicha(st) {
     }
   });
 
-  // Gráfico 2: Divisão Afiação vs Vendas (Rosca)
   const somaItens = st.valorAfiacao + st.valorVendas + st.valorOutros;
   if (somaItens <= 0) {
     document.getElementById('ficha-chart-divisao-sub').textContent = 'Sem itens faturados ainda';
@@ -997,6 +998,7 @@ function atualizarClienteDaOs(silencioso = false) {
     if (novos[k] !== '' && novos[k] !== atualCad) { dadosAtualizados[k] = novos[k]; mudou = true; }
   });
   if (!mudou) { if (!silencioso) showToast('Nenhuma informação nova para atualizar.', 'warn'); return false; }
+  if (dadosAtualizados.endereco !== cli.endereco || normText(dadosAtualizados.cidade) !== normText(cli.cidade)) { delete dadosAtualizados.lat; delete dadosAtualizados.lng; }
   userRef().collection('clientes').doc(cli.id).set(dadosAtualizados).catch(() => showToast('Erro ao atualizar cliente.', 'error'));
   const idx = clientes.findIndex(c => c.id === cli.id); if (idx !== -1) clientes[idx] = dadosAtualizados;
   if (!silencioso) {
@@ -1432,7 +1434,7 @@ async function confirmarSalvarRoteiroIa() {
   finally { btn.disabled = false; btn.textContent = '💾 Salvar Tudo na Agenda'; }
 }
 
-// ================= MAPA DE REGIÕES & CLIENTES =================
+// ================= MAPA DETALHADO, LISTA LATERAL & PROSPECÇÃO ROXA =================
 function obterRegioesMapa() {
   const { mapId, mapCpf, mapNome } = calcularResumoClientes();
   const regioesMap = new Map();
@@ -1451,8 +1453,9 @@ function obterRegioesMapa() {
     const ultimaCli = st?.ultima || '';
     const totalCli = st?.total || 0;
     const diasCli = diasDesde(ultimaCli);
+    const corCli = (diasCli !== null && diasCli <= 30) ? 'verde' : ((diasCli !== null && diasCli < 60) ? 'amarelo' : 'vermelho');
 
-    reg.clientes.push({ cliente: c, ultima: ultimaCli, dias: diasCli, total: totalCli });
+    reg.clientes.push({ cliente: c, ultima: ultimaCli, dias: diasCli, cor: corCli, total: totalCli });
     reg.totalGasto += totalCli;
     if (ultimaCli && ultimaCli > reg.ultimaVisita) reg.ultimaVisita = ultimaCli;
   });
@@ -1481,10 +1484,11 @@ function initMapaIfNeeded() {
   if (leafletMap) { leafletMap.invalidateSize(); return true; }
   leafletMap = L.map('mapa-container').setView([-28.5, -51.5], 6);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap', maxZoom: 18
+    attribution: '&copy; OpenStreetMap', maxZoom: 19
   }).addTo(leafletMap);
   mapaLayerCidades = L.layerGroup().addTo(leafletMap);
   mapaLayerClientes = L.layerGroup().addTo(leafletMap);
+  mapaLayerProspects = L.layerGroup().addTo(leafletMap);
   return true;
 }
 
@@ -1497,15 +1501,20 @@ function renderMapaTab(autoSync = false) {
   document.getElementById('mapa-kpi-amarelo').textContent = regioes.filter(r => r.statusCor === 'amarelo').length;
   document.getElementById('mapa-kpi-vermelho').textContent = regioes.filter(r => r.statusCor === 'vermelho').length;
 
-  if (!initMapaIfNeeded()) {
-    document.getElementById('mapa-status-bar').textContent = '📴 Mapa indisponível offline. Use a busca abaixo para encontrar seus clientes.';
-    renderListaMapaBusca();
+  const initOk = initMapaIfNeeded();
+  if (!initOk) {
+    document.getElementById('mapa-status-bar').textContent = '📴 Mapa indisponível offline. Use a lista lateral para encontrar seus clientes.';
+    renderListaLateralMapa();
     return;
   }
 
-  atualizarPinosMapa();
-  if (mapaRegiaoSelecionada) selecionarRegiaoMapa(mapaRegiaoSelecionada, false);
+  atualizarCamadasEListaMapa();
   if (autoSync && navigator.onLine) mapearNovasCidades(false);
+}
+
+function atualizarCamadasEListaMapa() {
+  atualizarPinosMapa();
+  renderListaLateralMapa();
 }
 
 async function mapearNovasCidades(manual = false) {
@@ -1516,7 +1525,7 @@ async function mapearNovasCidades(manual = false) {
   const stBar = document.getElementById('mapa-status-bar'), btn = document.getElementById('btn-mapa-sync');
 
   if (!faltantes.length) {
-    stBar.textContent = `✅ Todas as ${regioes.length} região(ões) já estão posicionadas no mapa.`;
+    if (stBar) stBar.textContent = `✅ Todas as ${regioes.length} região(ões) já estão posicionadas no mapa.`;
     if (manual) showToast('Todas as cidades já estão mapeadas!');
     return;
   }
@@ -1527,7 +1536,7 @@ async function mapearNovasCidades(manual = false) {
   let achou = false;
   for (let i = 0; i < faltantes.length; i++) {
     const r = faltantes[i];
-    stBar.textContent = `⏳ Localizando no mapa (${i + 1}/${faltantes.length}): ${r.cidade}${r.estado ? ` - ${r.estado}` : ''}...`;
+    if (stBar) stBar.textContent = `⏳ Localizando cidade (${i + 1}/${faltantes.length}): ${r.cidade}${r.estado ? ` - ${r.estado}` : ''}...`;
     const q = [r.cidade, r.estado, 'Brasil'].filter(Boolean).join(', ');
     try {
       const res = await fetchComTimeout(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`, {}, 10000);
@@ -1536,7 +1545,7 @@ async function mapearNovasCidades(manual = false) {
         if (arr && arr[0]) {
           mapaCidadesCache[r.key] = { lat: parseFloat(arr[0].lat), lng: parseFloat(arr[0].lon), label: r.estado ? `${r.cidade} - ${r.estado}` : r.cidade };
           achou = true;
-          atualizarPinosMapa();
+          atualizarCamadasEListaMapa();
         }
       }
     } catch {}
@@ -1547,151 +1556,353 @@ async function mapearNovasCidades(manual = false) {
     localStorage.setItem(MAPA_CACHE_KEY, JSON.stringify(mapaCidadesCache));
     if (currentUser) userRef().collection('config').doc('mapa_cidades').set(mapaCidadesCache).catch(() => {});
   }
-  stBar.textContent = `✅ Mapa atualizado (${Object.keys(mapaCidadesCache).length} cidade(s) em cache).`;
+  if (stBar) stBar.textContent = `✅ Mapa atualizado (${Object.keys(mapaCidadesCache).length} cidade(s) em cache).`;
   if (btn) { btn.disabled = false; btn.textContent = '🔄 Mapear Cidades Novas'; }
   mapaGeocodingAtivo = false;
 }
 
 function atualizarPinosMapa() {
-  if (!leafletMap || !mapaLayerCidades || !mapaLayerClientes) return;
+  if (!leafletMap || !mapaLayerCidades || !mapaLayerClientes || !mapaLayerProspects) return;
   mapaLayerCidades.clearLayers();
   mapaLayerClientes.clearLayers();
+  mapaLayerProspects.clearLayers();
+  mapaClienteMarkers = {};
+  mapaProspectMarkers = {};
 
   const filtroTempo = document.getElementById('mapa-filtro-tempo').value;
-  const regioes = obterRegioesMapa().filter(r => !filtroTempo || r.statusCor === filtroTempo);
-  const coresHex = { verde: '#16a34a', amarelo: '#d97706', vermelho: '#dc2626' };
+  const filtroCamada = document.getElementById('mapa-filtro-camada').value;
+  const buscaQ = normText(document.getElementById('mapa-busca').value);
+  const regioes = obterRegioesMapa();
+  const coresHex = { verde: '#16a34a', amarelo: '#d97706', vermelho: '#dc2626', roxo: '#9333ea' };
   const bounds = [];
 
-  regioes.forEach(r => {
-    const coord = mapaCidadesCache[r.key];
-    if (!coord) return;
-    bounds.push([coord.lat, coord.lng]);
-    const cor = coresHex[r.statusCor] || '#dc2626';
-    const raio = Math.min(24, 10 + Math.sqrt(r.clientes.length) * 2.5);
-    const diasTxt = r.dias === null ? 'Sem OS' : (r.dias === 0 ? 'Hoje' : `há ${r.dias}d`);
+  // 1. Bolinhas resumo das cidades (esconde a bolinha da cidade selecionada para não cobrir os clientes)
+  if (filtroCamada !== 'prospects') {
+    regioes.forEach(r => {
+      if (filtroTempo && r.statusCor !== filtroTempo) return;
+      const coord = mapaCidadesCache[r.key];
+      if (!coord) return;
+      bounds.push([coord.lat, coord.lng]);
 
-    const marker = L.circleMarker([coord.lat, coord.lng], {
-      radius: raio, color: '#000', weight: 2, fillColor: cor, fillOpacity: 0.85
-    }).addTo(mapaLayerCidades);
+      if (mapaRegiaoSelecionada && mapaRegiaoSelecionada === r.key) return;
 
-    marker.bindTooltip(`${r.cidade} (${r.clientes.length}) • ${diasTxt}`, { direction: 'top', className: 'mapa-pin-label' });
-    marker.on('click', () => selecionarRegiaoMapa(r.key, true));
+      const cor = coresHex[r.statusCor] || '#dc2626';
+      const raio = Math.min(24, 11 + Math.sqrt(r.clientes.length) * 2.5);
+      const diasTxt = r.dias === null ? 'Sem OS' : (r.dias === 0 ? 'Hoje' : `há ${r.dias}d`);
 
-    r.clientes.forEach(({ cliente: c, dias, total }) => {
-      if (typeof c.lat === 'number' && typeof c.lng === 'number') {
-        const cm = L.circleMarker([c.lat, c.lng], {
-          radius: 6, color: '#fff', weight: 1.5, fillColor: '#2563eb', fillOpacity: 0.95
-        }).addTo(mapaLayerClientes);
-        const ultTxt = dias === null ? 'Sem OS' : (dias === 0 ? 'Hoje' : `há ${dias}d`);
-        cm.bindPopup(`<strong>${escapeHtml(c.nome || 'Cliente')}</strong><br>${escapeHtml(c.endereco || r.cidade)}<br>Última: ${ultTxt} • Total: ${formatMoney(total)}<br><div style="margin-top:5px; display:flex; gap:4px; flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="abrirFichaCliente('${c.id}')">👤 Ficha</button><button class="btn btn-success btn-sm" onclick="abrirWhatsAppCliente('${c.id}')">💬 Whats</button><button class="btn btn-outline btn-sm" onclick="abrirGpsCliente('${c.id}')">📍 GPS</button><button class="btn btn-primary btn-sm" onclick="gerarOsDoMapa('${c.id}')">🛠️ OS</button></div>`);
-      }
+      const marker = L.circleMarker([coord.lat, coord.lng], {
+        radius: raio, color: '#000', weight: 2, fillColor: cor, fillOpacity: mapaRegiaoSelecionada ? 0.45 : 0.85
+      }).addTo(mapaLayerCidades);
+
+      marker.bindTooltip(`${r.cidade} (${r.clientes.length}) • ${diasTxt}`, { direction: 'top', className: 'mapa-pin-label' });
+      marker.on('click', () => selecionarRegiaoMapa(r.key, true));
     });
-  });
+  }
 
-  if (bounds.length && !mapaRegiaoSelecionada) {
+  // 2. Pinos individuais dos clientes (com a cor individual de cada cliente!)
+  if (filtroCamada !== 'prospects') {
+    const cliParaPlotar = [];
+    if (buscaQ) {
+      regioes.forEach(r => {
+        r.clientes.forEach(item => {
+          const c = item.cliente;
+          if (filtroTempo && item.cor !== filtroTempo) return;
+          if (normText([c.nome, c.cidade, c.endereco, c.instagram, c.telefone].join(' ')).includes(buscaQ)) cliParaPlotar.push(item);
+        });
+      });
+    } else if (mapaRegiaoSelecionada) {
+      const reg = regioes.find(x => x.key === mapaRegiaoSelecionada);
+      if (reg) reg.clientes.forEach(item => { if (!filtroTempo || item.cor === filtroTempo) cliParaPlotar.push(item); });
+    } else {
+      regioes.forEach(r => {
+        r.clientes.forEach(item => {
+          if (typeof item.cliente.lat === 'number' && typeof item.cliente.lng === 'number') {
+            if (!filtroTempo || item.cor === filtroTempo) cliParaPlotar.push(item);
+          }
+        });
+      });
+    }
+
+    cliParaPlotar.forEach(({ cliente: c, dias, cor, total }) => {
+      if (typeof c.lat !== 'number' || typeof c.lng !== 'number') return;
+      const hex = coresHex[cor] || '#dc2626';
+      const cm = L.circleMarker([c.lat, c.lng], {
+        radius: mapaRegiaoSelecionada || buscaQ ? 8 : 6,
+        color: '#ffffff', weight: 2, fillColor: hex, fillOpacity: 0.96
+      }).addTo(mapaLayerClientes);
+
+      const ultTxt = dias === null ? 'Sem OS' : (dias === 0 ? 'Hoje' : `há ${dias}d`);
+      const corEmoji = cor === 'verde' ? '🟢' : (cor === 'amarelo' ? '🟡' : '🔴');
+      cm.bindTooltip(`${corEmoji} ${c.nome || 'Cliente'} (${ultTxt})`, { direction: 'top', className: 'mapa-pin-label' });
+      cm.bindPopup(`
+        <strong>${corEmoji} ${escapeHtml(c.nome || 'Cliente')}</strong><br>
+        ${escapeHtml([c.endereco, c.cidade].filter(Boolean).join(' - ') || 'Sem endereço')}<br>
+        Última: <strong>${ultTxt}</strong> • Total: <strong>${formatMoney(total)}</strong>
+        <div style="margin-top:6px; display:flex; gap:4px; flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="abrirFichaCliente('${c.id}')">👤 Ficha</button>
+          <button class="btn btn-success btn-sm" onclick="abrirWhatsAppCliente('${c.id}')">💬 Whats</button>
+          <button class="btn btn-outline btn-sm" onclick="abrirGpsCliente('${c.id}')">📍 GPS</button>
+          <button class="btn btn-primary btn-sm" onclick="gerarOsDoMapa('${c.id}')">🛠️ OS</button>
+        </div>
+      `);
+      cm.on('click', () => destacarItemLateral(`cli-${c.id}`));
+      mapaClienteMarkers[c.id] = cm;
+    });
+  }
+
+  // 3. Pinos Roxos (Estabelecimentos ainda NÃO cadastrados)
+  if (filtroCamada !== 'clientes' && mapaProspects.length) {
+    mapaProspects.forEach(p => {
+      if (buscaQ && !normText([p.nome, p.tipoLabel, p.endereco, p.cidade].join(' ')).includes(buscaQ)) return;
+      const pm = L.circleMarker([p.lat, p.lng], {
+        radius: 8, color: '#ffffff', weight: 2, fillColor: '#9333ea', fillOpacity: 0.94
+      }).addTo(mapaLayerProspects);
+
+      pm.bindTooltip(`🟣 ${p.nome} (${p.tipoLabel})`, { direction: 'top', className: 'mapa-pin-label' });
+      pm.bindPopup(`
+        <strong style="color:#7e22ce;">🟣 ${escapeHtml(p.nome)}</strong><br>
+        <span style="font-size:11px;">${escapeHtml(p.tipoLabel)} • Ainda não é cliente</span><br>
+        ${p.endereco ? `${escapeHtml(p.endereco)}<br>` : ''}
+        ${p.telefone ? `📞 ${escapeHtml(p.telefone)}<br>` : ''}
+        <div style="margin-top:6px; display:flex; gap:4px; flex-wrap:wrap;">
+          <button class="btn btn-ai btn-sm" onclick="cadastrarProspectNoSistema('${p.id}')">+ Cadastrar Cliente</button>
+          <button class="btn btn-outline btn-sm" onclick="abrirGpsCoords(${p.lat},${p.lng},'${escapeHtml(p.nome)}')">📍 GPS</button>
+        </div>
+      `);
+      pm.on('click', () => destacarItemLateral(`pro-${p.id}`));
+      mapaProspectMarkers[p.id] = pm;
+    });
+  }
+
+  if (bounds.length && !mapaRegiaoSelecionada && !buscaQ && !mapaProspects.length) {
     leafletMap.fitBounds(bounds, { padding: [30, 30], maxZoom: 11 });
   }
 }
 
 function selecionarRegiaoMapa(cityKey, darZoom = true) {
   mapaRegiaoSelecionada = cityKey;
+  mapaPinAtivoId = '';
+  document.getElementById('mapa-busca').value = '';
   const regioes = obterRegioesMapa();
   const r = regioes.find(x => x.key === cityKey);
-  const card = document.getElementById('mapa-detalhes-card');
-  if (!r) { card.style.display = 'none'; return; }
+  if (!r) { voltarVisaoGeralMapa(); return; }
 
+  document.getElementById('btn-mapa-voltar').style.display = 'inline-flex';
   const coord = mapaCidadesCache[r.key];
-  if (darZoom && leafletMap && coord) leafletMap.setView([coord.lat, coord.lng], 12);
+  if (darZoom && leafletMap && coord) leafletMap.setView([coord.lat, coord.lng], 13);
 
-  const diasTxt = r.dias === null ? 'Nenhuma OS registrada ainda' : (r.dias === 0 ? 'Visitada hoje' : `Última visita há ${r.dias} dia(s) (${formatDateBr(r.ultimaVisita)})`);
-  card.style.display = 'block';
-  document.getElementById('mapa-det-titulo').textContent = `📍 ${r.cidade}${r.estado ? ` - ${r.estado}` : ''} (${r.clientes.length} cliente(s))`;
-  document.getElementById('mapa-det-sub').textContent = `${diasTxt} • Faturamento histórico: ${formatMoney(r.totalGasto)}`;
-  document.getElementById('mapa-det-acoes').innerHTML = `
-    <button type="button" class="btn btn-ai btn-sm" onclick="abrirCampanhaDaCidade('${escapeHtml(r.key)}')">📢 Campanha WhatsApp (Cidade)</button>
-    <button type="button" id="btn-pincar-ruas" class="btn btn-outline btn-sm" onclick="pincarRuasDaCidade('${escapeHtml(r.key)}')">📍 Pinçar Ruas no Mapa</button>
-  `;
+  atualizarCamadasEListaMapa();
 
-  renderTabelaClientesMapa(r.clientes);
-  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  // Auto-localiza os endereços dos clientes dessa cidade que ainda não têm lat/lng
+  if (navigator.onLine) {
+    const semPin = r.clientes.map(x => x.cliente).filter(c => c.endereco && (typeof c.lat !== 'number' || typeof c.lng !== 'number'));
+    if (semPin.length) pincarRuasDaCidade(cityKey, false);
+  }
 }
 
-function renderTabelaClientesMapa(listaClientesStats) {
-  const tbody = document.getElementById('mapa-det-tbody');
-  if (!listaClientesStats.length) {
-    tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Nenhum cliente encontrado.</td></tr>`;
-    return;
+function voltarVisaoGeralMapa() {
+  mapaRegiaoSelecionada = '';
+  mapaPinAtivoId = '';
+  document.getElementById('mapa-busca').value = '';
+  document.getElementById('btn-mapa-voltar').style.display = 'none';
+  atualizarCamadasEListaMapa();
+  if (leafletMap) {
+    const regioes = obterRegioesMapa();
+    const bounds = regioes.map(r => mapaCidadesCache[r.key]).filter(Boolean).map(co => [co.lat, co.lng]);
+    if (bounds.length) leafletMap.fitBounds(bounds, { padding: [30, 30], maxZoom: 11 });
   }
-  tbody.innerHTML = listaClientesStats.map(({ cliente: c, ultima, dias, total }) => {
-    const badgeCor = (dias !== null && dias <= 30) ? 'badge-concluida' : ((dias !== null && dias < 60) ? 'badge-agendado' : 'badge-sem-nf');
-    const ultTxt = dias === null ? 'Sem OS' : (dias === 0 ? 'Hoje' : `${formatDateBr(ultima)} (há ${dias}d)`);
-    const endTxt = [c.endereco, c.cidade, c.estado].filter(Boolean).join(', ');
-    const hasTel = onlyDigits(c.telefone).length >= 10;
-    const temPin = typeof c.lat === 'number' && typeof c.lng === 'number';
-    return `<tr>
-      <td>
+}
+
+function destacarItemLateral(domId) {
+  mapaPinAtivoId = domId;
+  document.querySelectorAll('.mapa-side-item.ativo').forEach(el => el.classList.remove('ativo'));
+  const el = document.getElementById(`side-item-${domId}`);
+  if (el) { el.classList.add('ativo'); el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+}
+
+function renderCardClienteLateral(item) {
+  const { cliente: c, ultima, dias, cor, total } = item;
+  const badgeCor = cor === 'verde' ? 'badge-concluida' : (cor === 'amarelo' ? 'badge-agendado' : 'badge-sem-nf');
+  const ultTxt = dias === null ? 'Sem OS' : (dias === 0 ? 'Hoje' : `${formatDateBr(ultima)} (há ${dias}d)`);
+  const endTxt = [c.endereco, c.cidade, c.estado].filter(Boolean).join(', ');
+  const hasTel = onlyDigits(c.telefone).length >= 10;
+  const temPin = typeof c.lat === 'number' && typeof c.lng === 'number';
+  const ativoCls = mapaPinAtivoId === `cli-${c.id}` ? 'ativo' : '';
+
+  return `<div id="side-item-cli-${c.id}" class="mapa-side-item ${cor} ${ativoCls}">
+    <div class="mapa-side-row">
+      <div>
         <strong class="cli-name-link" onclick="abrirFichaCliente('${c.id}')" title="Abrir Ficha do Cliente">${escapeHtml(c.nome) || '(Sem nome)'}</strong>
         ${c.instagram ? `<div>${renderInstagramBadge(c.instagram)}</div>` : ''}
-        <div style="font-size:11px; color:var(--muted);">${escapeHtml(endTxt || 'Sem endereço')}</div>
-      </td>
-      <td><span class="badge ${badgeCor}">${ultTxt}</span></td>
-      <td><strong>${formatMoney(total)}</strong></td>
-      <td style="text-align:right; white-space:nowrap;">
-        <button type="button" class="btn btn-primary btn-sm" onclick="abrirFichaCliente('${c.id}')" title="Ficha do Cliente">👤</button>
-        ${temPin ? `<button type="button" class="btn btn-outline btn-sm" onclick="focarClienteNoMapa('${c.id}')" title="Centralizar no mapa">🎯</button> ` : ''}
-        ${hasTel ? `<button type="button" class="btn btn-success btn-sm" onclick="abrirWhatsAppCliente('${c.id}')" title="WhatsApp">💬</button> ` : ''}
-        <button type="button" class="btn btn-outline btn-sm" onclick="abrirGpsCliente('${c.id}')" title="Abrir no Google Maps">📍 GPS</button>
-        <button type="button" class="btn btn-primary btn-sm" onclick="gerarOsDoMapa('${c.id}')" title="Emitir OS">🛠️ OS</button>
-      </td>
-    </tr>`;
+      </div>
+      <span class="badge ${badgeCor}">${ultTxt}</span>
+    </div>
+    <div class="mapa-side-addr">📍 ${escapeHtml(endTxt || 'Sem endereço cadastrado')}${!temPin && c.endereco ? ' • <em>(toque em 🎯 para pinçar)</em>' : ''}</div>
+    <div class="mapa-side-row" style="align-items:center; margin-top:2px;">
+      <strong style="font-size:11px;">Total: ${formatMoney(total)}</strong>
+      <div class="btn-group">
+        ${(temPin || c.endereco) ? `<button type="button" class="btn btn-outline btn-sm" onclick="focarOuPincarClienteMapa('${c.id}')" title="${temPin ? 'Ver pino no mapa' : 'Localizar endereço no mapa'}">🎯</button>` : `<button type="button" class="btn btn-outline btn-sm" onclick="editarCliDoMapa('${c.id}')" title="Adicionar endereço">✏️</button>`}
+        <button type="button" class="btn btn-primary btn-sm" onclick="abrirFichaCliente('${c.id}')" title="Ficha">👤</button>
+        ${hasTel ? `<button type="button" class="btn btn-success btn-sm" onclick="abrirWhatsAppCliente('${c.id}')" title="WhatsApp">💬</button>` : ''}
+        <button type="button" class="btn btn-outline btn-sm" onclick="abrirGpsCliente('${c.id}')" title="Google Maps">GPS</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="gerarOsDoMapa('${c.id}')" title="Nova OS">🛠️ OS</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderCardProspectLateral(p) {
+  const ativoCls = mapaPinAtivoId === `pro-${p.id}` ? 'ativo' : '';
+  return `<div id="side-item-pro-${p.id}" class="mapa-side-item roxo ${ativoCls}">
+    <div class="mapa-side-row">
+      <div>
+        <strong style="color:#6b21a8;">🟣 ${escapeHtml(p.nome)}</strong>
+        ${p.instagram ? `<div>${renderInstagramBadge(p.instagram)}</div>` : ''}
+      </div>
+      <span class="badge badge-roxo">${escapeHtml(p.tipoLabel)}</span>
+    </div>
+    <div class="mapa-side-addr">📍 ${escapeHtml(p.endereco || p.cidade || 'Localizado no mapa')}${p.telefone ? ` • 📞 ${escapeHtml(p.telefone)}` : ''}</div>
+    <div class="mapa-side-row" style="justify-content:flex-end; margin-top:2px;">
+      <div class="btn-group">
+        <button type="button" class="btn btn-outline btn-sm" onclick="focarProspectMapa('${p.id}')" title="Ver pino roxo no mapa">🎯</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="abrirGpsCoords(${p.lat},${p.lng},'${escapeHtml(p.nome)}')" title="Abrir no GPS">GPS</button>
+        <button type="button" class="btn btn-ai btn-sm" onclick="cadastrarProspectNoSistema('${p.id}')">+ Cadastrar</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderListaLateralMapa() {
+  const tituloEl = document.getElementById('mapa-side-titulo');
+  const subEl = document.getElementById('mapa-side-sub');
+  const acoesEl = document.getElementById('mapa-side-acoes');
+  const listaEl = document.getElementById('mapa-side-lista');
+
+  const buscaQ = normText(document.getElementById('mapa-busca').value);
+  const filtroTempo = document.getElementById('mapa-filtro-tempo').value;
+  const filtroCamada = document.getElementById('mapa-filtro-camada').value;
+  const regioes = obterRegioesMapa();
+
+  // 1. Modo Busca por texto
+  if (buscaQ) {
+    const cliEnc = [];
+    if (filtroCamada !== 'prospects') {
+      regioes.forEach(r => r.clientes.forEach(item => {
+        if (filtroTempo && item.cor !== filtroTempo) return;
+        const c = item.cliente;
+        if (normText([c.nome, c.cidade, c.endereco, c.instagram, c.telefone].join(' ')).includes(buscaQ)) cliEnc.push(item);
+      }));
+    }
+    const proEnc = (filtroCamada !== 'clientes')
+      ? mapaProspects.filter(p => normText([p.nome, p.tipoLabel, p.endereco, p.cidade].join(' ')).includes(buscaQ))
+      : [];
+
+    tituloEl.textContent = `🔍 Busca: "${document.getElementById('mapa-busca').value.trim()}"`;
+    subEl.textContent = `${cliEnc.length} cliente(s) • ${proEnc.length} novo(s) 🟣`;
+    acoesEl.innerHTML = '';
+
+    const html = [
+      ...cliEnc.slice(0, 45).map(renderCardClienteLateral),
+      ...proEnc.slice(0, 45).map(renderCardProspectLateral)
+    ].join('');
+    listaEl.innerHTML = html || `<div class="empty-state">Nenhum resultado encontrado para essa busca.</div>`;
+    return;
+  }
+
+  // 2. Modo Cidade Selecionada
+  if (mapaRegiaoSelecionada) {
+    const r = regioes.find(x => x.key === mapaRegiaoSelecionada);
+    if (!r) { voltarVisaoGeralMapa(); return; }
+    const cliFiltrados = (filtroCamada === 'prospects') ? [] : r.clientes.filter(item => !filtroTempo || item.cor === filtroTempo);
+    const prosFiltrados = (filtroCamada === 'clientes') ? [] : mapaProspects;
+    const diasTxt = r.dias === null ? 'Nenhuma OS ainda' : (r.dias === 0 ? 'Visitada hoje' : `Última visita há ${r.dias}d`);
+
+    tituloEl.textContent = `📍 ${r.cidade}${r.estado ? ` - ${r.estado}` : ''}`;
+    subEl.textContent = `${cliFiltrados.length} cliente(s) • ${diasTxt}${prosFiltrados.length ? ` • ${prosFiltrados.length} novo(s) 🟣` : ''}`;
+    acoesEl.innerHTML = `
+      <button type="button" class="btn btn-ai btn-sm" onclick="abrirCampanhaDaCidade('${escapeHtml(r.key)}')">📢 Campanha</button>
+      <button type="button" id="btn-pincar-ruas" class="btn btn-outline btn-sm" onclick="pincarRuasDaCidade('${escapeHtml(r.key)}', true)">📍 Localizar Ruas</button>
+    `;
+
+    const html = [
+      ...cliFiltrados.map(renderCardClienteLateral),
+      ...prosFiltrados.map(renderCardProspectLateral)
+    ].join('');
+    listaEl.innerHTML = html || `<div class="empty-state">Nenhum item para exibir com o filtro atual.</div>`;
+    return;
+  }
+
+  // 3. Modo "Somente Novos Roxos" sem cidade selecionada
+  if (filtroCamada === 'prospects') {
+    tituloEl.textContent = `🟣 Novos Locais na Área (${mapaProspects.length})`;
+    subEl.textContent = mapaProspects.length ? 'Toque em + Cadastrar para salvar no sistema' : 'Use o botão "🟣 Buscar Novos nesta Área" acima';
+    acoesEl.innerHTML = '';
+    listaEl.innerHTML = mapaProspects.length ? mapaProspects.map(renderCardProspectLateral).join('') : `<div class="empty-state">Dê zoom numa cidade e clique em <strong>🟣 Buscar Novos nesta Área</strong>.</div>`;
+    return;
+  }
+
+  // 4. Visão Geral (Lista de Cidades + eventuais Roxos encontrados)
+  const regsFiltradas = regioes.filter(r => !filtroTempo || r.statusCor === filtroTempo);
+  const prosGeral = (filtroCamada === 'tudo') ? mapaProspects : [];
+
+  tituloEl.textContent = `Regiões Cadastradas (${regsFiltradas.length})`;
+  subEl.textContent = prosGeral.length
+    ? `${regsFiltradas.length} cidade(s) • ${prosGeral.length} novo(s) local(is) 🟣 encontrado(s)`
+    : 'Clique numa cidade para detalhar clientes e ruas';
+  acoesEl.innerHTML = '';
+
+  const htmlCidades = regsFiltradas.map(r => {
+    const diasTxt = r.dias === null ? 'Sem OS' : (r.dias === 0 ? 'Hoje' : `há ${r.dias}d`);
+    const badgeCor = r.statusCor === 'verde' ? 'badge-concluida' : (r.statusCor === 'amarelo' ? 'badge-agendado' : 'badge-sem-nf');
+    return `<div class="mapa-side-item ${r.statusCor} clickable" onclick="selecionarRegiaoMapa('${escapeHtml(r.key)}', true)">
+      <div class="mapa-side-row">
+        <strong>📍 ${escapeHtml(r.cidade)}${r.estado ? ` - ${escapeHtml(r.estado)}` : ''}</strong>
+        <span class="badge ${badgeCor}">${diasTxt}</span>
+      </div>
+      <div class="mapa-side-row" style="font-size:11px; color:var(--muted);">
+        <span>${r.clientes.length} cliente(s)</span>
+        <strong>${formatMoney(r.totalGasto)}</strong>
+      </div>
+    </div>`;
   }).join('');
+
+  const htmlPros = prosGeral.map(renderCardProspectLateral).join('');
+  listaEl.innerHTML = (htmlPros + htmlCidades) || `<div class="empty-state">Nenhuma região ou cliente com cidade cadastrada.</div>`;
 }
 
 function renderListaMapaBusca() {
+  atualizarCamadasEListaMapa();
   const q = normText(document.getElementById('mapa-busca').value);
-  if (!q) {
-    if (mapaRegiaoSelecionada) selecionarRegiaoMapa(mapaRegiaoSelecionada, false);
-    else document.getElementById('mapa-detalhes-card').style.display = 'none';
-    return;
-  }
-  const { mapId, mapCpf, mapNome } = calcularResumoClientes();
-  const enc = clientes.filter(c => normText([c.nome, c.cidade, c.endereco, c.instagram, c.telefone].join(' ')).includes(q)).slice(0, 40)
-    .map(c => {
-      const st = mapId[c.id] || mapCpf[onlyDigits(c.cpfCnpj)] || mapNome[normText(c.nome)];
-      return { cliente: c, ultima: st?.ultima || '', dias: diasDesde(st?.ultima || ''), total: st?.total || 0 };
-    });
-
-  const card = document.getElementById('mapa-detalhes-card');
-  card.style.display = 'block';
-  document.getElementById('mapa-det-titulo').textContent = `🔍 Busca no Mapa: "${document.getElementById('mapa-busca').value.trim()}"`;
-  document.getElementById('mapa-det-sub').textContent = `${enc.length} cliente(s) encontrado(s)`;
-  document.getElementById('mapa-det-acoes').innerHTML = '';
-  renderTabelaClientesMapa(enc);
-
-  if (enc.length && leafletMap) {
-    const prim = enc[0].cliente;
+  if (!q || !leafletMap) return;
+  const prim = clientes.find(c => normText([c.nome, c.cidade, c.endereco, c.instagram, c.telefone].join(' ')).includes(q));
+  if (prim) {
     if (typeof prim.lat === 'number' && typeof prim.lng === 'number') leafletMap.setView([prim.lat, prim.lng], 14);
     else if (prim.cidade && mapaCidadesCache[normText(prim.cidade)]) {
-      const co = mapaCidadesCache[normText(prim.cidade)];
-      leafletMap.setView([co.lat, co.lng], 11);
+      const co = mapaCidadesCache[normText(prim.cidade)]; leafletMap.setView([co.lat, co.lng], 12);
     }
   }
 }
 
-async function pincarRuasDaCidade(cityKey) {
-  if (!navigator.onLine) { showToast('Conecte-se à internet para localizar as ruas.', 'error'); return; }
+async function pincarRuasDaCidade(cityKey, manual = false) {
+  if (mapaPinandoRuas) return;
+  if (!navigator.onLine) { if (manual) showToast('Conecte-se à internet para localizar as ruas.', 'error'); return; }
   const regioes = obterRegioesMapa(), r = regioes.find(x => x.key === cityKey);
   if (!r) return;
   const pendentes = r.clientes.map(x => x.cliente).filter(c => c.endereco && (typeof c.lat !== 'number' || typeof c.lng !== 'number'));
-  if (!pendentes.length) { showToast('Os endereços cadastrados desta cidade já estão pinçados!'); return; }
+  if (!pendentes.length) {
+    if (manual) showToast('Todos os clientes com endereço desta cidade já têm pino no mapa!');
+    return;
+  }
 
+  mapaPinandoRuas = true;
   const btn = document.getElementById('btn-pincar-ruas'), stBar = document.getElementById('mapa-status-bar');
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ Localizando ruas...'; }
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Localizando...'; }
   const atualizados = [];
 
   for (let i = 0; i < pendentes.length; i++) {
+    if (mapaRegiaoSelecionada !== cityKey && !manual) break;
     const c = pendentes[i];
-    if (stBar) stBar.textContent = `📍 Pinçando rua (${i + 1}/${pendentes.length}): ${c.nome || c.endereco}...`;
+    if (stBar) stBar.textContent = `📍 Localizando endereço (${i + 1}/${pendentes.length}): ${c.nome || c.endereco}...`;
     const q = [c.endereco, c.cidade, c.estado, 'Brasil'].filter(Boolean).join(', ');
     try {
       const res = await fetchComTimeout(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`, {}, 10000);
@@ -1700,7 +1911,7 @@ async function pincarRuasDaCidade(cityKey) {
         if (arr && arr[0]) {
           c.lat = parseFloat(arr[0].lat); c.lng = parseFloat(arr[0].lon);
           atualizados.push(c);
-          atualizarPinosMapa();
+          atualizarCamadasEListaMapa();
         }
       }
     } catch {}
@@ -1709,34 +1920,284 @@ async function pincarRuasDaCidade(cityKey) {
 
   if (atualizados.length) {
     await salvarEmLotesFirestore('clientes', atualizados);
-    showToast(`📍 ${atualizados.length} endereço(s) pinçado(s) no mapa!`);
-  } else {
+    if (manual) showToast(`📍 ${atualizados.length} endereço(s) localizado(s) no mapa!`);
+  } else if (manual) {
     showToast('Não foi possível encontrar os endereços exatos dessas ruas.', 'warn');
   }
-  if (stBar) stBar.textContent = `✅ Concluído para ${r.cidade}.`;
-  if (btn) { btn.disabled = false; btn.textContent = '📍 Pinçar Ruas no Mapa'; }
-  selecionarRegiaoMapa(cityKey, false);
+  if (stBar) stBar.textContent = `✅ ${r.cidade}: ${r.clientes.filter(x => typeof x.cliente.lat === 'number').length}/${r.clientes.length} cliente(s) pinçado(s) no mapa.`;
+  if (btn) { btn.disabled = false; btn.textContent = '📍 Localizar Ruas'; }
+  mapaPinandoRuas = false;
 }
 
-function focarClienteNoMapa(cliId) {
+async function focarOuPincarClienteMapa(cliId) {
   const c = clientes.find(x => x.id === cliId); if (!c || !leafletMap) return;
-  if (typeof c.lat === 'number' && typeof c.lng === 'number') leafletMap.setView([c.lat, c.lng], 16);
-  else if (c.cidade && mapaCidadesCache[normText(c.cidade)]) {
-    const co = mapaCidadesCache[normText(c.cidade)]; leafletMap.setView([co.lat, co.lng], 12);
+  destacarItemLateral(`cli-${c.id}`);
+  if (typeof c.lat === 'number' && typeof c.lng === 'number') {
+    leafletMap.setView([c.lat, c.lng], 16);
+    if (mapaClienteMarkers[c.id]) mapaClienteMarkers[c.id].openPopup();
+    document.getElementById('mapa-container').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
   }
+  if (!c.endereco) { showToast('Cliente sem endereço cadastrado.', 'warn'); return; }
+  if (!navigator.onLine) { showToast('Sem internet para localizar essa rua.', 'error'); return; }
+
+  const stBar = document.getElementById('mapa-status-bar');
+  if (stBar) stBar.textContent = `📍 Localizando ${c.nome || c.endereco}...`;
+  const q = [c.endereco, c.cidade, c.estado, 'Brasil'].filter(Boolean).join(', ');
+  try {
+    const res = await fetchComTimeout(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`, {}, 10000);
+    if (res.ok) {
+      const arr = await res.json();
+      if (arr && arr[0]) {
+        c.lat = parseFloat(arr[0].lat); c.lng = parseFloat(arr[0].lon);
+        userRef().collection('clientes').doc(c.id).set(c).catch(() => {});
+        atualizarCamadasEListaMapa();
+        leafletMap.setView([c.lat, c.lng], 16);
+        if (mapaClienteMarkers[c.id]) mapaClienteMarkers[c.id].openPopup();
+        if (stBar) stBar.textContent = `✅ Endereço de ${c.nome || 'cliente'} localizado!`;
+        return;
+      }
+    }
+    showToast('Endereço exato não encontrado no mapa. Tente abrir no GPS.', 'warn');
+  } catch { showToast('Erro ao buscar endereço.', 'error'); }
+}
+
+function focarProspectMapa(prospectId) {
+  const p = mapaProspects.find(x => x.id === prospectId); if (!p || !leafletMap) return;
+  destacarItemLateral(`pro-${p.id}`);
+  leafletMap.setView([p.lat, p.lng], 16);
+  if (mapaProspectMarkers[p.id]) mapaProspectMarkers[p.id].openPopup();
   document.getElementById('mapa-container').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
+
+function focarClienteNoMapa(cliId) { focarOuPincarClienteMapa(cliId); }
+
 function abrirGpsCliente(cliId) {
   const c = clientes.find(x => x.id === cliId); if (!c) return;
   const q = [c.nome, c.endereco, c.cidade, c.estado].filter(Boolean).join(', ');
   if (!q) { showToast('Cliente sem endereço ou cidade.', 'warn'); return; }
   window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, '_blank');
 }
+function abrirGpsCoords(lat, lng, nome) {
+  const q = nome ? `${nome} @${lat},${lng}` : `${lat},${lng}`;
+  window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, '_blank');
+}
 function gerarOsDoMapa(cliId) { switchTab('os'); resetOsForm(); aplicarClienteNaOs(cliId); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+function editarCliDoMapa(cliId) { switchTab('clientes'); editCliente(cliId); }
 function abrirCampanhaDaCidade(cityKey) {
   abrirModalCampanha();
   const sel = document.getElementById('camp-filtro-cidade');
   if (sel) { sel.value = cityKey; atualizarListaClientesCampanha(); }
+}
+
+// ================= PROSPECÇÃO ROXA (OPENSTREETMAP OVERPASS) =================
+function ehEstabelecimentoJaCliente(nomeEst, telEst, latEst, lngEst, cidEst) {
+  const nEst = normText(nomeEst);
+  const telDig = onlyDigits(telEst);
+  return clientes.some(c => {
+    if (telDig.length >= 8 && onlyDigits(c.telefone).endsWith(telDig.slice(-8))) return true;
+    const nCli = normText(c.nome);
+    if (nEst.length >= 4 && nCli.length >= 4) {
+      const mesmoNome = nCli === nEst || nCli.includes(nEst) || nEst.includes(nCli);
+      if (mesmoNome) {
+        if (!cidEst || !c.cidade || normText(c.cidade) === normText(cidEst)) return true;
+        if (typeof c.lat === 'number' && typeof c.lng === 'number' && distanciaMetros(latEst, lngEst, c.lat, c.lng) < 500) return true;
+      }
+    }
+    if (typeof c.lat === 'number' && typeof c.lng === 'number' && distanciaMetros(latEst, lngEst, c.lat, c.lng) < 35) {
+      if (nEst && nCli && (nCli.slice(0, 5) === nEst.slice(0, 5))) return true;
+    }
+    return false;
+  });
+}
+
+function classificarTipoOsm(tags) {
+  const shop = String(tags.shop || '').toLowerCase();
+  const craft = String(tags.craft || '').toLowerCase();
+  const amen = String(tags.amenity || '').toLowerCase();
+  const nomeN = normText(tags.name || '');
+  if (shop === 'pet' || shop === 'pet_grooming' || amen === 'veterinary' || /pet|banho|tosa/.test(nomeN)) return { cat: 'pet', label: 'Banho e Tosa / Pet' };
+  if (craft === 'barber' || shop === 'barber' || /barbearia|barber/.test(nomeN)) return { cat: 'barbearia', label: 'Barbearia' };
+  return { cat: 'salao', label: 'Salão / Beleza' };
+}
+
+async function buscarProspectsMapa() {
+  if (mapaProspectsBuscando) return;
+  if (!navigator.onLine) { showToast('Conecte-se à internet para buscar estabelecimentos.', 'error'); return; }
+  if (!leafletMap) { showToast('Mapa ainda não carregado.', 'error'); return; }
+
+  if (leafletMap.getZoom() < 11) {
+    if (mapaRegiaoSelecionada && mapaCidadesCache[mapaRegiaoSelecionada]) {
+      const co = mapaCidadesCache[mapaRegiaoSelecionada];
+      leafletMap.setView([co.lat, co.lng], 13);
+    } else {
+      showToast('Dê zoom na cidade (ou toque numa bolinha de cidade) antes de buscar novos locais!', 'warn');
+      return;
+    }
+  }
+
+  const cat = document.getElementById('mapa-prospect-cat').value;
+  const termo = normText(document.getElementById('mapa-prospect-termo').value);
+  const b = leafletMap.getBounds(), c = leafletMap.getCenter();
+  const s = Math.max(b.getSouth(), c.lat - 0.18), n = Math.min(b.getNorth(), c.lat + 0.18);
+  const w = Math.max(b.getWest(), c.lng - 0.22), e = Math.min(b.getEast(), c.lng + 0.22);
+  const bbox = `${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)}`;
+
+  const partesQuery = [];
+  if (cat === 'todos' || cat === 'barbearia') {
+    partesQuery.push(`nwr["shop"~"^(hairdresser|barber)$"](${bbox});`);
+    partesQuery.push(`nwr["craft"="barber"](${bbox});`);
+    partesQuery.push(`nwr["name"~"barbearia|barber",i](${bbox});`);
+  }
+  if (cat === 'todos' || cat === 'salao') {
+    partesQuery.push(`nwr["shop"~"^(hairdresser|beauty)$"](${bbox});`);
+    partesQuery.push(`nwr["name"~"sal[aã]o|cabeleireir|est[eé]tica|studio|manicure",i](${bbox});`);
+  }
+  if (cat === 'todos' || cat === 'pet') {
+    partesQuery.push(`nwr["shop"~"^(pet|pet_grooming)$"](${bbox});`);
+    partesQuery.push(`nwr["amenity"="veterinary"](${bbox});`);
+    partesQuery.push(`nwr["name"~"pet|banho|tosa",i](${bbox});`);
+  }
+  const ql = `[out:json][timeout:25];(${partesQuery.join('')});out center 150;`;
+
+  const btn = document.getElementById('btn-mapa-buscar-novos'), stBar = document.getElementById('mapa-status-bar');
+  mapaProspectsBuscando = true;
+  btn.disabled = true; btn.textContent = '🟣 Buscando...';
+  if (stBar) stBar.textContent = '🟣 Buscando barbearias, salões e pet shops na área visível do mapa...';
+
+  let data = null;
+  for (const endpoint of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
+    try {
+      const res = await fetchComTimeout(endpoint, { method: 'POST', body: `data=${encodeURIComponent(ql)}` }, 25000);
+      if (res.ok) { data = await res.json(); if (data && Array.isArray(data.elements)) break; }
+    } catch {}
+  }
+
+  mapaProspectsBuscando = false;
+  btn.disabled = false; btn.textContent = '🟣 Buscar Novos nesta Área';
+
+  if (!data || !Array.isArray(data.elements)) {
+    showToast('Serviço de busca do mapa ocupado. Tente novamente em instantes ou use o botão Google Maps.', 'error');
+    if (stBar) stBar.textContent = '⚠️ Não foi possível consultar o OpenStreetMap agora.';
+    return;
+  }
+
+  const regioes = obterRegioesMapa();
+  const regSel = mapaRegiaoSelecionada ? regioes.find(x => x.key === mapaRegiaoSelecionada) : null;
+  const vistos = new Set();
+  const novosLista = [];
+  let jaClientesCount = 0;
+
+  data.elements.forEach(el => {
+    const tags = el.tags || {};
+    const nome = String(tags.name || '').trim();
+    const lat = el.lat ?? el.center?.lat;
+    const lng = el.lon ?? el.center?.lon;
+    if (!nome || typeof lat !== 'number' || typeof lng !== 'number') return;
+
+    const chaveUnica = `${normText(nome)}|${lat.toFixed(4)}|${lng.toFixed(4)}`;
+    if (vistos.has(chaveUnica)) return;
+    vistos.add(chaveUnica);
+
+    const tipo = classificarTipoOsm(tags);
+    if (cat === 'barbearia' && tipo.cat === 'pet') return;
+    if (cat === 'salao' && tipo.cat === 'pet') return;
+    if (cat === 'pet' && tipo.cat !== 'pet') return;
+
+    const rua = String(tags['addr:street'] || '').trim();
+    const num = String(tags['addr:housenumber'] || '').trim();
+    const bairro = String(tags['addr:suburb'] || '').trim();
+    const ep = []; if (rua) ep.push(num ? `${rua}, ${num}` : rua); if (bairro) ep.push(bairro);
+    const endereco = ep.join(' - ');
+    const cidade = titleCaseBr(tags['addr:city'] || regSel?.cidade || '');
+    const estado = String(tags['addr:state'] || regSel?.estado || '').trim().toUpperCase().slice(0, 2);
+    const telRaw = tags['contact:whatsapp'] || tags['contact:phone'] || tags.phone || '';
+    const telefone = formatarTelefoneBr(telRaw);
+    const instagram = String(tags['contact:instagram'] || tags.instagram || '').trim();
+
+    if (termo && !normText([nome, tipo.label, endereco, bairro, cidade].join(' ')).includes(termo)) return;
+
+    if (ehEstabelecimentoJaCliente(nome, telefone, lat, lng, cidade)) {
+      jaClientesCount++;
+      return;
+    }
+
+    novosLista.push({
+      id: `${el.type}_${el.id}`,
+      nome, tipoCat: tipo.cat, tipoLabel: tipo.label,
+      lat, lng, endereco, cidade, estado, telefone, instagram
+    });
+  });
+
+  mapaProspects = novosLista;
+  document.getElementById('btn-mapa-limpar-novos').style.display = mapaProspects.length ? 'inline-flex' : 'none';
+  if (document.getElementById('mapa-filtro-camada').value === 'clientes' && mapaProspects.length) {
+    document.getElementById('mapa-filtro-camada').value = 'tudo';
+  }
+  atualizarCamadasEListaMapa();
+
+  if (stBar) {
+    stBar.textContent = `🟣 Encontrado(s) ${mapaProspects.length} estabelecimento(s) novo(s) na área${jaClientesCount ? ` (${jaClientesCount} já eram seus clientes e ficaram nas cores normais)` : ''}.`;
+  }
+  if (!mapaProspects.length) {
+    showToast('Nenhum novo local encontrado no OpenStreetMap nessa área. Use "🔎 Google Maps" para ver mais!', 'warn');
+  } else {
+    showToast(`🟣 ${mapaProspects.length} possível(is) novo(s) cliente(s) marcado(s) em roxo!`);
+  }
+}
+
+function limparProspectsMapa() {
+  mapaProspects = [];
+  document.getElementById('btn-mapa-limpar-novos').style.display = 'none';
+  if (document.getElementById('mapa-filtro-camada').value === 'prospects') {
+    document.getElementById('mapa-filtro-camada').value = 'tudo';
+  }
+  document.getElementById('mapa-status-bar').textContent = '';
+  atualizarCamadasEListaMapa();
+}
+
+function cadastrarProspectNoSistema(prospectId) {
+  if (!currentUser) return;
+  const p = mapaProspects.find(x => x.id === prospectId);
+  if (!p) return;
+  const novoId = uid();
+  const novoCli = {
+    id: novoId,
+    nome: p.nome,
+    cpfCnpj: '',
+    telefone: p.telefone || '',
+    instagram: p.instagram || '',
+    endereco: p.endereco || '',
+    cidade: p.cidade || '',
+    estado: p.estado || '',
+    lat: p.lat,
+    lng: p.lng,
+    criadoEm: Date.now()
+  };
+  userRef().collection('clientes').doc(novoId).set(novoCli).catch(() => showToast('Erro ao cadastrar cliente.', 'error'));
+  clientes.unshift(novoCli);
+  mapaProspects = mapaProspects.filter(x => x.id !== prospectId);
+  document.getElementById('btn-mapa-limpar-novos').style.display = mapaProspects.length ? 'inline-flex' : 'none';
+  renderClientes();
+  atualizarCamadasEListaMapa();
+  showToast(`✅ "${p.nome}" cadastrado! Agora você já pode abrir a ficha ou emitir OS.`);
+}
+
+function abrirBuscaGoogleMapsRegiao() {
+  const cat = document.getElementById('mapa-prospect-cat').value;
+  const termo = document.getElementById('mapa-prospect-termo').value.trim();
+  const mapCat = { todos: 'barbearia salão de beleza banho e tosa', barbearia: 'barbearia', salao: 'salão de beleza', pet: 'banho e tosa pet shop' };
+  const buscaTxt = termo || mapCat[cat] || 'barbearia';
+  const regioes = obterRegioesMapa();
+  const reg = mapaRegiaoSelecionada ? regioes.find(x => x.key === mapaRegiaoSelecionada) : null;
+  const q = reg ? `${buscaTxt} em ${reg.cidade}${reg.estado ? ` ${reg.estado}` : ''}` : buscaTxt;
+
+  if (!reg && leafletMap) {
+    const c = leafletMap.getCenter(), z = Math.max(12, leafletMap.getZoom());
+    window.open(`https://www.google.com/maps/search/${encodeURIComponent(q)}/@${c.lat.toFixed(5)},${c.lng.toFixed(5)},${z}z`, '_blank');
+  } else {
+    window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, '_blank');
+  }
 }
 
 // ================= GASTOS =================

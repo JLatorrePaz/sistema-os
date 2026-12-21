@@ -208,7 +208,7 @@
       </div>
     </section>
 
-    <!-- ================= ABA MAPA DE REGIÕES & CLIENTES ================= -->
+    <!-- ================= ABA MAPA DE REGIÕES, CLIENTES & PROSPECÇÃO ================= -->
     <section id="tab-mapa" class="tab-section">
       <div class="kpi-grid">
         <div class="kpi-card">
@@ -236,48 +236,68 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🗺️ Mapa de Regiões &amp; Tempo Sem Visita</h2>
-            <span class="card-subtitle">Toque em qualquer pino colorido para ver os clientes daquela região</span>
+            <h2 class="card-title">🗺️ Mapa Detalhado: Clientes (🟢🟡🔴) &amp; Novos Locais (🟣)</h2>
+            <span class="card-subtitle">Clique na bolinha da cidade para ver cada cliente na rua com sua cor e buscar novos locais</span>
           </div>
           <div class="btn-group">
+            <button type="button" id="btn-mapa-voltar" class="btn btn-outline btn-sm" style="display:none;" onclick="voltarVisaoGeralMapa()">🌐 Ver Todas Cidades</button>
             <button type="button" id="btn-mapa-sync" class="btn btn-primary btn-sm" onclick="mapearNovasCidades(true)">🔄 Mapear Cidades Novas</button>
           </div>
         </div>
 
         <div class="toolbar">
-          <input type="text" id="mapa-busca" class="search-box" placeholder="🔍 Encontrar cliente ou cidade no mapa..." oninput="renderListaMapaBusca()" />
-          <select id="mapa-filtro-tempo" style="width:auto; min-width:230px;" onchange="atualizarPinosMapa()">
-            <option value="">Todas as Regiões</option>
-            <option value="vermelho">🔴 +60 dias sem visita (ou sem OS)</option>
-            <option value="amarelo">🟡 31 a 59 dias sem visita</option>
-            <option value="verde">🟢 Visitadas nos últimos 30 dias</option>
+          <input type="text" id="mapa-busca" class="search-box" placeholder="🔍 Filtrar na lista ou buscar cliente/cidade..." oninput="renderListaMapaBusca()" />
+          <select id="mapa-filtro-tempo" style="width:auto; min-width:190px;" onchange="atualizarCamadasEListaMapa()">
+            <option value="">Todos os Prazos</option>
+            <option value="vermelho">🔴 +60 dias (ou sem OS)</option>
+            <option value="amarelo">🟡 31 a 59 dias</option>
+            <option value="verde">🟢 Até 30 dias</option>
+          </select>
+          <select id="mapa-filtro-camada" style="width:auto; min-width:190px;" onchange="atualizarCamadasEListaMapa()">
+            <option value="tudo">Mostrar: Clientes + Roxos 🟣</option>
+            <option value="clientes">Somente Meus Clientes</option>
+            <option value="prospects">Somente Novos (Roxos 🟣)</option>
           </select>
         </div>
 
-        <div id="mapa-status-bar" style="font-size:0.84rem; color:var(--muted); margin-bottom:0.65rem;"></div>
-        <div id="mapa-container"></div>
-      </div>
-
-      <div id="mapa-detalhes-card" class="card" style="display:none;">
-        <div class="card-header">
-          <div>
-            <h3 class="card-title" id="mapa-det-titulo">Clientes da Região</h3>
-            <span class="card-subtitle" id="mapa-det-sub">Selecione uma cidade no mapa ou pesquise acima</span>
-          </div>
-          <div class="btn-group" id="mapa-det-acoes"></div>
+        <!-- Barra de Prospecção Roxa -->
+        <div class="mapa-prospect-bar">
+          <div style="font-weight:700; font-size:12px; color:var(--purple); white-space:nowrap;">🟣 Buscar Não-Clientes na Região:</div>
+          <select id="mapa-prospect-cat" style="width:auto; min-width:205px;">
+            <option value="todos">✂️💇🐾 Barbearias, Salões e Pet</option>
+            <option value="barbearia">✂️ Só Barbearias</option>
+            <option value="salao">💇 Só Salões de Beleza</option>
+            <option value="pet">🐾 Só Banho e Tosa / Pet Shops</option>
+          </select>
+          <input type="text" id="mapa-prospect-termo" style="flex:1; min-width:160px;" placeholder="Filtro opcional (ex: nome ou bairro)..." />
+          <button type="button" id="btn-mapa-buscar-novos" class="btn btn-ai btn-sm" onclick="buscarProspectsMapa()">🟣 Buscar Novos nesta Área</button>
+          <button type="button" id="btn-mapa-limpar-novos" class="btn btn-outline btn-sm" style="display:none;" onclick="limparProspectsMapa()">✕ Limpar Roxos</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="abrirBuscaGoogleMapsRegiao()" title="Abrir a mesma busca direto no Google Maps">🔎 Google Maps</button>
         </div>
-        <div class="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Cliente / Endereço</th>
-                <th>Última Visita</th>
-                <th>Total Gasto</th>
-                <th style="text-align:right;">Ações Rápidas</th>
-              </tr>
-            </thead>
-            <tbody id="mapa-det-tbody"></tbody>
-          </table>
+
+        <div id="mapa-status-bar" style="font-size:0.84rem; color:var(--muted); margin-bottom:0.55rem;"></div>
+
+        <div class="mapa-split-layout">
+          <div class="mapa-map-col">
+            <div id="mapa-container"></div>
+            <div class="mapa-legend">
+              <span><i class="leg-dot" style="background:#16a34a;"></i> ≤ 30d</span>
+              <span><i class="leg-dot" style="background:#d97706;"></i> 31–59d</span>
+              <span><i class="leg-dot" style="background:#dc2626;"></i> +60d / Sem OS</span>
+              <span><i class="leg-dot" style="background:#9333ea;"></i> Ainda não é cliente</span>
+            </div>
+          </div>
+
+          <aside class="mapa-side-col">
+            <div class="mapa-side-header">
+              <div>
+                <h3 class="card-title" id="mapa-side-titulo">Regiões Cadastradas</h3>
+                <span class="card-subtitle" id="mapa-side-sub">Toque numa cidade no mapa ou na lista abaixo</span>
+              </div>
+              <div class="btn-group" id="mapa-side-acoes" style="margin-top:6px;"></div>
+            </div>
+            <div id="mapa-side-lista" class="mapa-side-list"></div>
+          </aside>
         </div>
       </div>
     </section>
@@ -541,7 +561,7 @@
           <div style="border:1px solid var(--border-light); border-radius:10px; padding:1rem; background:#fff;">
             <h3 style="font-size:1rem; margin-bottom:0.5rem; color:var(--primary);">2. 📅 Agenda &amp; 🗺️ Mapa</h3>
             <ul style="padding-left:1.2rem; font-size:0.88rem; color:#334155; display:flex; flex-direction:column; gap:0.4rem;">
-              <li><strong>🗺️ Mapa de Regiões:</strong> mostra suas cidades em 🟢 (≤30d), 🟡 (31–59d) e 🔴 (+60d sem visita). Toque no pino p/ ver clientes, abrir GPS ou lançar campanha.</li>
+              <li><strong>🗺️ Mapa Detalhado:</strong> clique na cidade para ver cada cliente na rua em 🟢 (≤30d), 🟡 (31–59d) e 🔴 (+60d), com lista lateral e busca de novos locais em <strong>🟣 Roxo</strong> (Barbearias, Salões e Pet Shops) para cadastrar em 1 clique.</li>
               <li><strong>🗺️ Importar Roteiro (IA):</strong> cole o texto das visitas na Agenda e a IA monta os horários e ordem de rota.</li>
               <li><strong>Na visita:</strong> toque em <strong>✓ Atendido</strong> e depois em <strong>🛠️ Gerar OS</strong> para faturar direto.</li>
             </ul>
