@@ -49,7 +49,8 @@ let osNumeroSugerido = '', osClienteTravadoId = '', cnpjConsultadoCli = '', cnpj
 let gemHistorico = [], gemRespostasTexto = {}, gemOcupado = false;
 let campanhaFila = [], campanhaIndex = 0, campanhaContadorEnvios = 0, bulkIaAlteracoes = [], roteiroIaLista = [];
 let mapaCidadesCache = {}, leafletMap = null, mapaLayerCidades = null, mapaLayerClientes = null, mapaRegiaoSelecionada = '', mapaGeocodingAtivo = false;
-const chartInstances = { diario: null, semanal: null, mensal: null, anual: null, status: null };
+let fichaClienteAtualId = '';
+const chartInstances = { diario: null, semanal: null, mensal: null, anual: null, status: null, fichaEvolucao: null, fichaDivisao: null };
 
 // ================= UTILITÁRIOS & TEMA =================
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -84,6 +85,7 @@ function toggleDarkMode() {
   localStorage.setItem(DARK_MODE_KEY, escuro ? '1' : '0');
   aplicarTema(escuro);
   if (document.getElementById('tab-relatorios').classList.contains('active')) renderRelatorios();
+  if (fichaClienteAtualId && document.getElementById('cliente-ficha-modal').classList.contains('open')) renderFichaCliente(fichaClienteAtualId);
 }
 async function fetchComTimeout(url, options = {}, ms = 35000) {
   const controller = new AbortController();
@@ -337,7 +339,7 @@ function userRef() { return db.collection('usuarios').doc(currentUser.uid); }
 function pararEscutaNuvem() {
   [unsubClientes, unsubOrdens, unsubAgenda, unsubGastos, unsubEmpresa, unsubMapa].forEach(u => { if (u) u(); });
   clientes = []; ordens = []; agenda = []; gastos = []; empresa = {};
-  osClienteTravadoId = ''; pendingClientes = false; pendingOrdens = false; pendingAgenda = false; pendingGastos = false;
+  osClienteTravadoId = ''; fichaClienteAtualId = ''; pendingClientes = false; pendingOrdens = false; pendingAgenda = false; pendingGastos = false;
 }
 function iniciarEscutaNuvem(uid) {
   pararEscutaNuvem();
@@ -348,6 +350,7 @@ function iniciarEscutaNuvem(uid) {
     renderClientes(); renderOsList(); verificarClienteExistenteOs();
     if (document.getElementById('tab-agenda').classList.contains('active')) renderAgenda();
     if (document.getElementById('tab-mapa').classList.contains('active')) renderMapaTab(false);
+    if (fichaClienteAtualId && document.getElementById('cliente-ficha-modal').classList.contains('open')) renderFichaCliente(fichaClienteAtualId);
   }, () => showToast('Erro de permissão no banco.', 'error'));
 
   unsubOrdens = ref.collection('ordens').onSnapshot({ includeMetadataChanges: true }, (snap) => {
@@ -357,6 +360,7 @@ function iniciarEscutaNuvem(uid) {
     if (!document.getElementById('os-edit-id').value) { osNumeroSugerido = proximoNumeroOs(); document.getElementById('os-numero').value = osNumeroSugerido; }
     if (document.getElementById('tab-relatorios').classList.contains('active')) { popularAnosRelatorio(); renderRelatorios(); }
     if (document.getElementById('tab-mapa').classList.contains('active')) renderMapaTab(false);
+    if (fichaClienteAtualId && document.getElementById('cliente-ficha-modal').classList.contains('open')) renderFichaCliente(fichaClienteAtualId);
   });
 
   unsubAgenda = ref.collection('agenda').onSnapshot({ includeMetadataChanges: true }, (snap) => {
@@ -364,6 +368,7 @@ function iniciarEscutaNuvem(uid) {
     agenda = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (a.hora || '').localeCompare(b.hora || '') || (a.criadoEm || 0) - (b.criadoEm || 0));
     if (document.getElementById('tab-agenda').classList.contains('active')) renderAgenda();
     if (document.getElementById('tab-mapa').classList.contains('active')) renderMapaTab(false);
+    if (fichaClienteAtualId && document.getElementById('cliente-ficha-modal').classList.contains('open')) renderFichaCliente(fichaClienteAtualId);
   });
 
   unsubGastos = ref.collection('gastos').onSnapshot({ includeMetadataChanges: true }, (snap) => {
@@ -425,6 +430,7 @@ function editCliente(id) {
 }
 function deleteCliente(id) {
   if (!confirm('Deseja realmente excluir este cliente?')) return;
+  if (fichaClienteAtualId === id) fecharFichaCliente();
   userRef().collection('clientes').doc(id).delete().catch(() => showToast('Erro ao excluir.', 'error'));
   showToast(navigator.onLine ? 'Cliente excluído.' : 'Excluído no aparelho.', navigator.onLine ? 'success' : 'warn');
 }
@@ -463,11 +469,13 @@ function renderClientes() {
     const t = normText([c.nome, c.cpfCnpj, c.telefone, c.instagram, c.endereco, c.cidade, c.estado].join(' '));
     return (search && t.includes(search)) || (searchDigits.length >= 3 && (onlyDigits(c.cpfCnpj).includes(searchDigits) || onlyDigits(c.telefone).includes(searchDigits)));
   });
-  document.getElementById('cli-count-label').textContent = `${clientes.length} cliente(s) cadastrado(s)${filtrados.length !== clientes.length ? ` • ${filtrados.length} encontrado(s)` : ''}`;
+  document.getElementById('cli-count-label').textContent = `${clientes.length} cliente(s) cadastrado(s)${filtrados.length !== clientes.length ? ` • ${filtrados.length} encontrado(s)` : ''} — toque no nome ou em 👤 para ver a ficha`;
   if (!filtrados.length) { tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Nenhum cliente encontrado.</td></tr>`; moreBox.style.display = 'none'; return; }
   const { mapId, mapCpf, mapNome } = calcularResumoClientes();
   tbody.innerHTML = filtrados.slice(0, cliRenderLimit).map(c => {
     const st = mapId[c.id] || mapCpf[onlyDigits(c.cpfCnpj)] || mapNome[normText(c.nome)];
+    const ocAbertas = (Array.isArray(c.ocorrencias) ? c.ocorrencias : []).filter(oc => oc.status === 'Em aberto').length;
+    const ocBadge = ocAbertas ? ` <span class="badge badge-cancelado" title="Reclamação/Ocorrência em aberto">⚠️ ${ocAbertas} ocorr.</span>` : '';
     let histHtml = '';
     if (st) {
       const dias = diasDesde(st.ultima), alerta = (dias !== null && dias >= 60) ? ` <span class="badge badge-sem-nf">⏰ ${dias}d sem retorno</span>` : '';
@@ -476,13 +484,15 @@ function renderClientes() {
     const igHtml = c.instagram ? `<div>${renderInstagramBadge(c.instagram)}</div>` : '';
     const cidUf = [c.cidade, c.estado].filter(Boolean).join(' - ') || '—';
     const hasTel = onlyDigits(c.telefone).length >= 10;
+    const nomeTxt = c.nome ? escapeHtml(c.nome) : '<span style="color:#94a3b8">(Sem nome)</span>';
     return `<tr>
-      <td><strong>${escapeHtml(c.nome) || '<span style="color:#94a3b8">(Sem nome)</span>'}</strong>${igHtml}${histHtml}</td>
+      <td><strong class="cli-name-link" onclick="abrirFichaCliente('${c.id}')" title="Abrir Ficha, Gráficos e Reclamações">${nomeTxt}</strong>${ocBadge}${igHtml}${histHtml}</td>
       <td>${escapeHtml(c.cpfCnpj)||'—'}</td><td>${escapeHtml(c.telefone)||'—'}</td><td>${escapeHtml(c.endereco)||'—'}</td><td>${escapeHtml(cidUf)}</td>
       <td style="text-align:right; white-space:nowrap;">
-        ${hasTel ? `<button class="btn btn-success btn-sm" onclick="abrirWhatsAppCliente('${c.id}')" title="Chamar no WhatsApp">💬</button> ` : ''}
-        <button class="btn btn-outline btn-sm" onclick="editCliente('${c.id}')">✏️</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteCliente('${c.id}')">🗑️</button>
+        <button class="btn btn-primary btn-sm" onclick="abrirFichaCliente('${c.id}')" title="Ficha do Cliente, Gráficos e Reclamações">👤</button>
+        ${hasTel ? `<button class="btn btn-success btn-sm" onclick="abrirWhatsAppCliente('${c.id}')" title="Chamar no WhatsApp">💬</button>` : ''}
+        <button class="btn btn-outline btn-sm" onclick="editCliente('${c.id}')" title="Editar">✏️</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteCliente('${c.id}')" title="Excluir">🗑️</button>
       </td>
     </tr>`;
   }).join('');
@@ -491,6 +501,400 @@ function renderClientes() {
     moreBox.innerHTML = `<button type="button" class="btn btn-outline btn-sm" onclick="mostrarMaisClientes()">Mostrar mais (${filtrados.length - cliRenderLimit} restantes)</button>`;
   } else moreBox.style.display = 'none';
 }
+
+// ================= FICHA COMPLETA DO CLIENTE =================
+function obterHistoricoCliente(c) {
+  const cpfDig = onlyDigits(c.cpfCnpj), nomeN = normText(c.nome);
+  const osList = ordens.filter(o =>
+    o.clienteId === c.id ||
+    (cpfDig.length >= 6 && onlyDigits(o.cliente?.cpfCnpj) === cpfDig) ||
+    (nomeN.length >= 2 && normText(o.cliente?.nome) === nomeN)
+  ).sort((a, b) => (b.data || '').localeCompare(a.data || '') || (b.criadoEm || 0) - (a.criadoEm || 0));
+
+  const osChrono = [...osList].reverse();
+  const agList = agenda.filter(a =>
+    a.clienteId === c.id ||
+    (nomeN.length >= 2 && normText(a.clienteNome) === nomeN)
+  ).sort((a, b) => (b.data || '').localeCompare(a.data || '') || (b.hora || '').localeCompare(a.hora || ''));
+
+  let totalGasto = 0, vezesAfiacao = 0, qtdAfiacao = 0, valorAfiacao = 0;
+  let vezesVendas = 0, qtdVendas = 0, valorVendas = 0, valorOutros = 0;
+  let ultimaData = '';
+
+  osList.forEach(o => {
+    totalGasto += Number(o.total) || 0;
+    if (o.data && o.data > ultimaData) ultimaData = o.data;
+    let temAfi = false, temVen = false;
+    (o.itens || []).forEach(it => {
+      const prod = (it.produto || '').trim();
+      const q = Number(it.qtd) || 0;
+      const val = q * (Number(it.valorUnit) || 0);
+      if (prod === 'Afiação de Tesouras') { temAfi = true; qtdAfiacao += q; valorAfiacao += val; }
+      else if (prod === 'Vendas de Tesouras') { temVen = true; qtdVendas += q; valorVendas += val; }
+      else { valorOutros += val; }
+    });
+    if (temAfi) vezesAfiacao++;
+    if (temVen) vezesVendas++;
+  });
+
+  let agAtendidos = 0;
+  agList.forEach(a => {
+    if (a.status === 'Atendido') {
+      agAtendidos++;
+      if (a.data && a.data > ultimaData) ultimaData = a.data;
+    }
+  });
+
+  const qtdOs = osList.length;
+  const ticketMedio = qtdOs > 0 ? totalGasto / qtdOs : 0;
+  const diasUltima = diasDesde(ultimaData);
+
+  return {
+    osList, osChrono, agList, agAtendidos,
+    totalGasto, qtdOs, ticketMedio,
+    vezesAfiacao, qtdAfiacao, valorAfiacao,
+    vezesVendas, qtdVendas, valorVendas, valorOutros,
+    ultimaData, diasUltima
+  };
+}
+
+function abrirFichaCliente(cliId) {
+  const c = clientes.find(x => x.id === cliId);
+  if (!c) { showToast('Cliente não encontrado no cadastro.', 'error'); return; }
+  fichaClienteAtualId = cliId;
+  fecharFormOcorrenciaFicha();
+  document.getElementById('cliente-ficha-modal').classList.add('open');
+  renderFichaCliente(cliId);
+}
+
+function fecharFichaCliente() {
+  document.getElementById('cliente-ficha-modal').classList.remove('open');
+  fichaClienteAtualId = '';
+  fecharFormOcorrenciaFicha();
+  if (chartInstances.fichaEvolucao) { chartInstances.fichaEvolucao.destroy(); chartInstances.fichaEvolucao = null; }
+  if (chartInstances.fichaDivisao) { chartInstances.fichaDivisao.destroy(); chartInstances.fichaDivisao = null; }
+}
+
+function renderFichaCliente(cliId) {
+  const c = clientes.find(x => x.id === cliId);
+  if (!c) { fecharFichaCliente(); return; }
+
+  const st = obterHistoricoCliente(c);
+  const ocorrencias = (Array.isArray(c.ocorrencias) ? [...c.ocorrencias] : []).sort((a, b) => (b.data || '').localeCompare(a.data || '') || (b.criadoEm || 0) - (a.criadoEm || 0));
+  const ocAbertas = ocorrencias.filter(oc => oc.status === 'Em aberto').length;
+  const ocResolvidas = ocorrencias.length - ocAbertas;
+
+  document.getElementById('ficha-cli-nome').textContent = `👤 ${c.nome || '(Cliente sem nome)'}`;
+  const cidUf = [c.cidade, c.estado].filter(Boolean).join(' - ');
+  document.getElementById('ficha-cli-sub').textContent = cidUf ? `Região: ${cidUf}` : 'Ficha completa, gráficos e ocorrências';
+
+  const infoPartes = [];
+  if (c.cpfCnpj) infoPartes.push(`<span class="ficha-info-item"><strong>CPF/CNPJ:</strong> ${escapeHtml(c.cpfCnpj)}</span>`);
+  if (c.telefone) infoPartes.push(`<span class="ficha-info-item"><strong>Telefone:</strong> ${escapeHtml(c.telefone)}</span>`);
+  if (c.instagram) infoPartes.push(`<span class="ficha-info-item">${renderInstagramBadge(c.instagram)}</span>`);
+  if (c.endereco) infoPartes.push(`<span class="ficha-info-item"><strong>Endereço:</strong> ${escapeHtml(c.endereco)}</span>`);
+  if (cidUf) infoPartes.push(`<span class="ficha-info-item"><strong>Cidade/UF:</strong> ${escapeHtml(cidUf)}</span>`);
+  if (ocAbertas > 0) infoPartes.push(`<span class="badge badge-cancelado">⚠️ ${ocAbertas} reclamação/ocorrência em aberto</span>`);
+  document.getElementById('ficha-cli-info').innerHTML = infoPartes.length ? infoPartes.join('') : '<span style="color:var(--muted);">Sem dados de contato preenchidos.</span>';
+
+  const hasTel = onlyDigits(c.telefone).length >= 10;
+  document.getElementById('ficha-cli-acoes').innerHTML = `
+    ${hasTel ? `<button type="button" class="btn btn-success btn-sm" onclick="abrirWhatsAppCliente('${c.id}')">💬 WhatsApp</button>` : ''}
+    <button type="button" class="btn btn-primary btn-sm" onclick="novaOsDaFicha('${c.id}')">🛠️ Nova OS</button>
+    <button type="button" class="btn btn-outline btn-sm" onclick="agendarDaFicha('${c.id}')">📅 Agendar</button>
+    <button type="button" class="btn btn-outline btn-sm" onclick="abrirGpsCliente('${c.id}')">📍 GPS</button>
+    <button type="button" class="btn btn-outline btn-sm" onclick="editarCliDaFicha('${c.id}')">✏️ Editar Cadastro</button>
+  `;
+
+  // KPIs
+  document.getElementById('ficha-kpi-total').textContent = formatMoney(st.totalGasto);
+  document.getElementById('ficha-kpi-total-sub').textContent = `${st.qtdOs} OS • Ticket: ${formatMoney(st.ticketMedio)}`;
+  document.getElementById('ficha-kpi-afiacao').textContent = formatMoney(st.valorAfiacao);
+  document.getElementById('ficha-kpi-afiacao-sub').textContent = `${st.vezesAfiacao} vez(es) • ${st.qtdAfiacao} tesoura(s)`;
+  document.getElementById('ficha-kpi-vendas').textContent = formatMoney(st.valorVendas);
+  document.getElementById('ficha-kpi-vendas-sub').textContent = `${st.vezesVendas} vez(es) • ${st.qtdVendas} tesoura(s)`;
+  document.getElementById('ficha-kpi-ultima').textContent = st.ultimaData ? formatDateBr(st.ultimaData) : 'Sem visita';
+  const diasTxt = st.diasUltima === null ? 'Nenhuma OS' : (st.diasUltima === 0 ? 'Hoje' : `Há ${st.diasUltima} dia(s)`);
+  document.getElementById('ficha-kpi-ultima-sub').textContent = `${diasTxt} • ${st.agAtendidos} atend. agenda`;
+  document.getElementById('ficha-kpi-reclamacoes').textContent = ocorrencias.length;
+  document.getElementById('ficha-kpi-reclamacoes-sub').textContent = `${ocAbertas} em aberto • ${ocResolvidas} resolvida(s)`;
+
+  // Popular select de OS do formulário de ocorrências preservando seleção se formulário aberto
+  const selOs = document.getElementById('ficha-oc-os');
+  const valOsAtual = selOs.value;
+  selOs.innerHTML = `<option value="">Geral / Sem OS vinculada</option>` + st.osList.map(o => `<option value="${escapeHtml(o.numero)}">${escapeHtml(o.numero)} (${formatDateBr(o.data)} - ${formatMoney(o.total)})</option>`).join('');
+  if (valOsAtual && Array.from(selOs.options).some(op => op.value === valOsAtual)) selOs.value = valOsAtual;
+
+  // Lista de Reclamações / Ocorrências
+  const ocListaEl = document.getElementById('ficha-oc-lista');
+  if (!ocorrencias.length) {
+    ocListaEl.innerHTML = `<div class="empty-state" style="padding:1rem;">Nenhuma reclamação ou ocorrência registrada para este cliente.</div>`;
+  } else {
+    ocListaEl.innerHTML = `<div class="ficha-oc-list">` + ocorrencias.map(oc => {
+      const isRes = oc.status === 'Resolvida';
+      return `<div class="ficha-oc-item ${isRes ? 'resolvida' : ''}">
+        <div class="ficha-oc-body">
+          <div class="ficha-oc-head">
+            <strong>${formatDateBr(oc.data)}</strong>
+            <span class="badge ${isRes ? 'badge-concluida' : 'badge-cancelado'}">${escapeHtml(oc.status)}</span>
+            <span class="badge badge-agendado">${escapeHtml(oc.tipo || 'Ocorrência')}</span>
+            ${oc.osNumero ? `<span class="badge badge-sem-nf">${escapeHtml(oc.osNumero)}</span>` : ''}
+          </div>
+          <div class="ficha-oc-desc">${escapeHtml(oc.descricao)}</div>
+          ${oc.solucao ? `<div class="ficha-oc-sol">✓ Solução: ${escapeHtml(oc.solucao)}</div>` : ''}
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn ${isRes ? 'btn-outline' : 'btn-success'} btn-sm" onclick="toggleStatusOcorrenciaFicha('${oc.id}')">${isRes ? '↺ Reabrir' : '✓ Resolver'}</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="editarOcorrenciaFicha('${oc.id}')">✏️</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="excluirOcorrenciaFicha('${oc.id}')">🗑️</button>
+        </div>
+      </div>`;
+    }).join('') + `</div>`;
+  }
+
+  // Histórico de OS
+  document.getElementById('ficha-os-count').textContent = `${st.osList.length} ordem(ns) encontrada(s)`;
+  document.getElementById('ficha-os-tbody').innerHTML = !st.osList.length
+    ? `<tr><td colspan="6" class="empty-state">Nenhuma Ordem de Serviço registrada para este cliente.</td></tr>`
+    : st.osList.map(o => {
+        const itensHtml = (o.itens && o.itens.length)
+          ? o.itens.map(i => `<div>${i.qtd}x ${escapeHtml(i.produto)} <span style="color:var(--muted);">(${formatMoney(i.valorUnit)} un.)</span></div>`).join('')
+          : '—';
+        const obsHtml = o.observacoes ? `<div style="font-size:11px; color:var(--muted); margin-top:2px;">📝 ${escapeHtml(o.observacoes)}</div>` : '';
+        const descHtml = o.desconto > 0 ? `<div style="font-size:10px; color:var(--danger);">- ${formatMoney(o.desconto)} desc.</div>` : '';
+        return `<tr>
+          <td><strong>${escapeHtml(o.numero)}</strong></td>
+          <td>${formatDateBr(o.data)}</td>
+          <td>${itensHtml}${obsHtml}</td>
+          <td>${badgeStatus(o.status)}</td>
+          <td style="text-align:right; white-space:nowrap;"><strong>${formatMoney(o.total)}</strong>${descHtml}</td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button type="button" class="btn btn-success btn-sm" onclick="abrirWhatsAppOs('${o.id}')" title="Enviar no WhatsApp">💬</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="editarOsDaFicha('${o.id}')" title="Editar OS">✏️</button>
+          </td>
+        </tr>`;
+      }).join('');
+
+  // Histórico na Agenda
+  document.getElementById('ficha-ag-count').textContent = `${st.agList.length} agendamento(s) encontrado(s)`;
+  document.getElementById('ficha-ag-tbody').innerHTML = !st.agList.length
+    ? `<tr><td colspan="4" class="empty-state">Nenhum agendamento encontrado para este cliente.</td></tr>`
+    : st.agList.map(a => `<tr>
+        <td><strong>${formatDateBr(a.data)}</strong> ${escapeHtml(a.hora || '')}</td>
+        <td>${escapeHtml(a.servico || '—')}</td>
+        <td>${badgeStatus(a.status)}</td>
+        <td>${escapeHtml(a.observacao || '—')}</td>
+      </tr>`).join('');
+
+  // Gráficos (renderizados após o layout do modal estar visível)
+  requestAnimationFrame(() => {
+    if (fichaClienteAtualId === cliId && document.getElementById('cliente-ficha-modal').classList.contains('open')) {
+      renderGraficosFicha(st);
+    }
+  });
+}
+
+function renderGraficosFicha(st) {
+  if (typeof Chart === 'undefined') return;
+  const dark = document.body.classList.contains('dark');
+  const txtCol = dark ? '#82ad8a' : '#404040';
+  const gridCol = dark ? '#2a3a2f' : '#c0c0c0';
+  const borderBar = dark ? '#0c120e' : '#000';
+
+  // Gráfico 1: Evolução (por atendimento até 15 OS, ou agrupado por mês se > 15)
+  const labels = [], dataAfi = [], dataVen = [], dataOut = [];
+  if (st.osChrono.length <= 15) {
+    document.getElementById('ficha-chart-evolucao-sub').textContent = st.osChrono.length
+      ? `${st.osChrono.length} atendimento(s) em ordem cronológica`
+      : 'Sem atendimentos registrados';
+    st.osChrono.forEach(o => {
+      labels.push(`${formatDateBr(o.data).slice(0, 5)} (${o.numero})`);
+      let vAfi = 0, vVen = 0, vOut = 0;
+      (o.itens || []).forEach(it => {
+        const val = (Number(it.qtd) || 0) * (Number(it.valorUnit) || 0);
+        if (it.produto === 'Afiação de Tesouras') vAfi += val;
+        else if (it.produto === 'Vendas de Tesouras') vVen += val;
+        else vOut += val;
+      });
+      dataAfi.push(vAfi); dataVen.push(vVen); dataOut.push(vOut);
+    });
+  } else {
+    document.getElementById('ficha-chart-evolucao-sub').textContent = 'Agrupado por mês (Afiação vs Vendas)';
+    const mesesMap = new Map();
+    st.osChrono.forEach(o => {
+      const ym = (o.data || '').slice(0, 7) || 'Sem data';
+      if (!mesesMap.has(ym)) mesesMap.set(ym, { afi: 0, ven: 0, out: 0 });
+      const slot = mesesMap.get(ym);
+      (o.itens || []).forEach(it => {
+        const val = (Number(it.qtd) || 0) * (Number(it.valorUnit) || 0);
+        if (it.produto === 'Afiação de Tesouras') slot.afi += val;
+        else if (it.produto === 'Vendas de Tesouras') slot.ven += val;
+        else slot.out += val;
+      });
+    });
+    mesesMap.forEach((v, ym) => {
+      const p = ym.split('-');
+      labels.push(p.length === 2 ? `${p[1]}/${p[0].slice(2)}` : ym);
+      dataAfi.push(v.afi); dataVen.push(v.ven); dataOut.push(v.out);
+    });
+  }
+
+  const datasetsEvolucao = [
+    { label: 'Afiação', data: dataAfi, backgroundColor: dark ? '#39ff78' : '#006600', borderColor: borderBar, borderWidth: 1 },
+    { label: 'Vendas', data: dataVen, backgroundColor: dark ? '#c084fc' : '#4b0082', borderColor: borderBar, borderWidth: 1 }
+  ];
+  if (dataOut.some(v => v > 0)) {
+    datasetsEvolucao.push({ label: 'Outros', data: dataOut, backgroundColor: dark ? '#ffbb33' : '#804000', borderColor: borderBar, borderWidth: 1 });
+  }
+
+  createOrUpdateChart('fichaEvolucao', 'ficha-chart-evolucao', {
+    type: 'bar',
+    data: { labels: labels.length ? labels : ['Sem dados'], datasets: labels.length ? datasetsEvolucao : [{ label: 'Sem OS', data: [0], backgroundColor: gridCol }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { color: dark ? '#d6f5dc' : '#000', boxWidth: 12 } },
+        tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${formatMoney(c.parsed.y)}` } }
+      },
+      scales: {
+        x: { stacked: true, ticks: { color: txtCol, maxRotation: 35, minRotation: 0 }, grid: { color: gridCol } },
+        y: { stacked: true, beginAtZero: true, ticks: { color: txtCol, callback: v => 'R$ ' + Number(v).toLocaleString('pt-BR') }, grid: { color: gridCol } }
+      }
+    }
+  });
+
+  // Gráfico 2: Divisão Afiação vs Vendas (Rosca)
+  const somaItens = st.valorAfiacao + st.valorVendas + st.valorOutros;
+  if (somaItens <= 0) {
+    document.getElementById('ficha-chart-divisao-sub').textContent = 'Sem itens faturados ainda';
+    createOrUpdateChart('fichaDivisao', 'ficha-chart-divisao', {
+      type: 'doughnut',
+      data: { labels: ['Sem movimentação'], datasets: [{ data: [1], backgroundColor: [gridCol], borderColor: borderBar, borderWidth: 1 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: txtCol } }, tooltip: { callbacks: { label: () => ' Sem movimentação ainda' } } } }
+    });
+  } else {
+    document.getElementById('ficha-chart-divisao-sub').textContent = `Total dos itens: ${formatMoney(somaItens)}`;
+    const divLabels = ['Afiação de Tesouras', 'Vendas de Tesouras'];
+    const divData = [st.valorAfiacao, st.valorVendas];
+    const divColors = dark ? ['#39ff78', '#c084fc'] : ['#006600', '#4b0082'];
+    if (st.valorOutros > 0) { divLabels.push('Outros'); divData.push(st.valorOutros); divColors.push(dark ? '#ffbb33' : '#804000'); }
+    createOrUpdateChart('fichaDivisao', 'ficha-chart-divisao', {
+      type: 'doughnut',
+      data: { labels: divLabels, datasets: [{ data: divData, backgroundColor: divColors, borderColor: borderBar, borderWidth: 1 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { color: dark ? '#d6f5dc' : '#000', boxWidth: 12 } },
+          tooltip: {
+            callbacks: {
+              label: c => {
+                const pct = somaItens > 0 ? Math.round((c.parsed / somaItens) * 100) : 0;
+                return ` ${c.label}: ${formatMoney(c.parsed)} (${pct}%)`;
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+}
+
+function toggleFormOcorrenciaFicha() {
+  const form = document.getElementById('ficha-oc-form');
+  if (form.style.display === 'block') { fecharFormOcorrenciaFicha(); return; }
+  document.getElementById('ficha-oc-edit-id').value = '';
+  document.getElementById('ficha-oc-data').value = todayIso();
+  document.getElementById('ficha-oc-tipo').value = 'Reclamação / Garantia';
+  document.getElementById('ficha-oc-os').value = '';
+  document.getElementById('ficha-oc-status').value = 'Em aberto';
+  document.getElementById('ficha-oc-desc').value = '';
+  document.getElementById('ficha-oc-solucao').value = '';
+  document.getElementById('ficha-oc-submit-btn').textContent = '💾 Salvar Registro';
+  form.style.display = 'block';
+  document.getElementById('ficha-oc-desc').focus();
+}
+
+function fecharFormOcorrenciaFicha() {
+  const form = document.getElementById('ficha-oc-form');
+  if (form) { form.style.display = 'none'; form.reset(); }
+  const ed = document.getElementById('ficha-oc-edit-id');
+  if (ed) ed.value = '';
+}
+
+function handleSaveOcorrenciaFicha(e) {
+  e.preventDefault();
+  if (!currentUser || !fichaClienteAtualId) return;
+  const c = clientes.find(x => x.id === fichaClienteAtualId);
+  if (!c) return;
+  const editId = document.getElementById('ficha-oc-edit-id').value;
+  const lista = Array.isArray(c.ocorrencias) ? [...c.ocorrencias] : [];
+  const ex = editId ? lista.find(o => o.id === editId) : null;
+  const novo = {
+    id: editId || uid(),
+    data: document.getElementById('ficha-oc-data').value || todayIso(),
+    tipo: document.getElementById('ficha-oc-tipo').value,
+    osNumero: document.getElementById('ficha-oc-os').value,
+    status: document.getElementById('ficha-oc-status').value,
+    descricao: document.getElementById('ficha-oc-desc').value.trim(),
+    solucao: document.getElementById('ficha-oc-solucao').value.trim(),
+    criadoEm: ex?.criadoEm || Date.now()
+  };
+  if (!novo.descricao) { showToast('Descreva a reclamação ou anotação.', 'warn'); return; }
+  const atualizada = editId ? lista.map(o => o.id === editId ? novo : o) : [novo, ...lista];
+  const cliAtualizado = { ...c, ocorrencias: atualizada };
+  const idx = clientes.findIndex(x => x.id === c.id);
+  if (idx !== -1) clientes[idx] = cliAtualizado;
+  userRef().collection('clientes').doc(c.id).set(cliAtualizado).catch(() => showToast('Erro ao salvar registro.', 'error'));
+  fecharFormOcorrenciaFicha();
+  renderFichaCliente(c.id);
+  renderClientes();
+  showToast(editId ? 'Registro atualizado!' : 'Ocorrência registrada na ficha!');
+}
+
+function editarOcorrenciaFicha(ocId) {
+  const c = clientes.find(x => x.id === fichaClienteAtualId); if (!c) return;
+  const oc = (c.ocorrencias || []).find(o => o.id === ocId); if (!oc) return;
+  document.getElementById('ficha-oc-edit-id').value = oc.id;
+  document.getElementById('ficha-oc-data').value = oc.data || todayIso();
+  document.getElementById('ficha-oc-tipo').value = oc.tipo || 'Reclamação / Garantia';
+  document.getElementById('ficha-oc-os').value = oc.osNumero || '';
+  document.getElementById('ficha-oc-status').value = oc.status || 'Em aberto';
+  document.getElementById('ficha-oc-desc').value = oc.descricao || '';
+  document.getElementById('ficha-oc-solucao').value = oc.solucao || '';
+  document.getElementById('ficha-oc-submit-btn').textContent = '💾 Atualizar Registro';
+  document.getElementById('ficha-oc-form').style.display = 'block';
+  document.getElementById('ficha-oc-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function toggleStatusOcorrenciaFicha(ocId) {
+  const c = clientes.find(x => x.id === fichaClienteAtualId); if (!c) return;
+  const lista = Array.isArray(c.ocorrencias) ? [...c.ocorrencias] : [];
+  const atualizada = lista.map(o => o.id === ocId ? { ...o, status: o.status === 'Resolvida' ? 'Em aberto' : 'Resolvida' } : o);
+  const cliAtualizado = { ...c, ocorrencias: atualizada };
+  const idx = clientes.findIndex(x => x.id === c.id);
+  if (idx !== -1) clientes[idx] = cliAtualizado;
+  userRef().collection('clientes').doc(c.id).set(cliAtualizado).catch(() => showToast('Erro ao atualizar.', 'error'));
+  renderFichaCliente(c.id);
+  renderClientes();
+}
+
+function excluirOcorrenciaFicha(ocId) {
+  if (!confirm('Remover esta reclamação / ocorrência da ficha?')) return;
+  const c = clientes.find(x => x.id === fichaClienteAtualId); if (!c) return;
+  const atualizada = (c.ocorrencias || []).filter(o => o.id !== ocId);
+  const cliAtualizado = { ...c, ocorrencias: atualizada };
+  const idx = clientes.findIndex(x => x.id === c.id);
+  if (idx !== -1) clientes[idx] = cliAtualizado;
+  userRef().collection('clientes').doc(c.id).set(cliAtualizado).catch(() => showToast('Erro ao excluir.', 'error'));
+  renderFichaCliente(c.id);
+  renderClientes();
+  showToast('Registro removido.');
+}
+
+function novaOsDaFicha(cliId) { fecharFichaCliente(); switchTab('os'); resetOsForm(); aplicarClienteNaOs(cliId); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+function agendarDaFicha(cliId) { fecharFichaCliente(); switchTab('agenda'); abrirModalAgenda(agDiaSel, '09:00'); selecionarClienteAgenda(cliId); }
+function editarCliDaFicha(cliId) { fecharFichaCliente(); switchTab('clientes'); editCliente(cliId); }
+function editarOsDaFicha(osId) { fecharFichaCliente(); switchTab('os'); editOs(osId); }
 
 // ================= BUSCA & ATUALIZAÇÃO NA OS =================
 function filtrarClientesRapido(qRaw) {
@@ -789,13 +1193,17 @@ function renderOsList() {
   if (!filtradas.length) { tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Nenhuma Ordem de Serviço encontrada.</td></tr>`; moreBox.style.display = 'none'; return; }
   tbody.innerHTML = filtradas.slice(0, osRenderLimit).map(o => {
     const isSemNf = o.status === 'Concluída - NF não emitida', isErroDoc = o.status === 'Concluída - Erro CPF/CNPJ';
-    const cliCad = o.clienteId ? clientes.find(c => c.id === o.clienteId) : null;
+    const cliCad = (o.clienteId ? clientes.find(c => c.id === o.clienteId) : null) || encontrarClienteCorrespondente(o.cliente?.nome, o.cliente?.cpfCnpj);
     const igRaw = o.cliente?.instagram || cliCad?.instagram || '';
     const cpfHtml = o.cliente?.cpfCnpj ? `<div style="font-size:0.78rem; color:var(--muted); cursor:pointer; margin-top:2px;" onclick="copiarCpfOs('${o.id}')" title="Toque para copiar CPF/CNPJ">📋 ${escapeHtml(o.cliente.cpfCnpj)}</div>` : '';
     const igHtml = igRaw ? `<div>${renderInstagramBadge(igRaw)}</div>` : '';
+    const nomeRaw = escapeHtml(o.cliente?.nome) || '<span style="color:#94a3b8">(Não informado)</span>';
+    const nomeHtml = cliCad
+      ? `<span class="cli-name-link" style="font-weight:700;" onclick="abrirFichaCliente('${cliCad.id}')" title="Abrir Ficha do Cliente">${nomeRaw}</span>`
+      : nomeRaw;
     return `<tr>
       <td><strong>${escapeHtml(o.numero)}</strong></td><td>${formatDateBr(o.data)}</td>
-      <td><div>${escapeHtml(o.cliente?.nome) || '<span style="color:#94a3b8">(Não informado)</span>'}</div>${cpfHtml}${igHtml}</td>
+      <td><div>${nomeHtml}</div>${cpfHtml}${igHtml}</td>
       <td style="max-width:260px;">${(o.itens&&o.itens.length)?o.itens.map(i=>`${i.qtd}x ${escapeHtml(i.produto)}`).join(', '):'—'}</td>
       <td>${badgeStatus(o.status)}</td><td><strong>${formatMoney(o.total)}</strong></td>
       <td style="text-align:right; white-space:nowrap;">
@@ -850,8 +1258,11 @@ function renderHorariosDoDia() {
       const hasTel = onlyDigits(a.telefone).length >= 10;
       const cliCad = (a.clienteId && clientes.find(c => c.id === a.clienteId)) || clientes.find(c => normText(c.nome) === normText(a.clienteNome));
       const igHtml = cliCad?.instagram ? `<div style="margin-top:3px;">${renderInstagramBadge(cliCad.instagram)}</div>` : '';
+      const nomeCliHtml = cliCad
+        ? `<span class="cli-name-link" onclick="abrirFichaCliente('${cliCad.id}')" title="Abrir Ficha do Cliente">${escapeHtml(a.clienteNome)}</span>`
+        : escapeHtml(a.clienteNome);
       return `<div class="ag-item ${cls}">
-        <div class="ag-info"><div class="ag-name"><span class="ag-time-badge">${escapeHtml(a.hora)}</span>${escapeHtml(a.clienteNome)} ${badgeStatus(a.status)}</div>${meta ? `<div class="ag-meta">${escapeHtml(meta)}</div>` : ''}${igHtml}</div>
+        <div class="ag-info"><div class="ag-name"><span class="ag-time-badge">${escapeHtml(a.hora)}</span>${nomeCliHtml} ${badgeStatus(a.status)}</div>${meta ? `<div class="ag-meta">${escapeHtml(meta)}</div>` : ''}${igHtml}</div>
         <div class="btn-group">
           ${hasTel ? `<button type="button" class="btn btn-success btn-sm" onclick="abrirWhatsAppAgenda('${a.id}')" title="Confirmar no WhatsApp">💬</button>` : ''}
           <button type="button" class="btn btn-success btn-sm" onclick="toggleStatusAgenda('${a.id}')">${a.status === 'Atendido' ? '↺ Reabrir' : '✓ Atendido'}</button>
@@ -1046,7 +1457,6 @@ function obterRegioesMapa() {
     if (ultimaCli && ultimaCli > reg.ultimaVisita) reg.ultimaVisita = ultimaCli;
   });
 
-  // Confere também OS que tenham cidade preenchida direto mesmo sem cliente vinculado
   ordens.forEach(o => {
     const cidO = String(o.cliente?.cidade || '').trim();
     if (!cidO || !o.data) return;
@@ -1167,14 +1577,13 @@ function atualizarPinosMapa() {
     marker.bindTooltip(`${r.cidade} (${r.clientes.length}) • ${diasTxt}`, { direction: 'top', className: 'mapa-pin-label' });
     marker.on('click', () => selecionarRegiaoMapa(r.key, true));
 
-    // Pinos individuais de clientes que já têm rua geocodificada
     r.clientes.forEach(({ cliente: c, dias, total }) => {
       if (typeof c.lat === 'number' && typeof c.lng === 'number') {
         const cm = L.circleMarker([c.lat, c.lng], {
           radius: 6, color: '#fff', weight: 1.5, fillColor: '#2563eb', fillOpacity: 0.95
         }).addTo(mapaLayerClientes);
         const ultTxt = dias === null ? 'Sem OS' : (dias === 0 ? 'Hoje' : `há ${dias}d`);
-        cm.bindPopup(`<strong>${escapeHtml(c.nome || 'Cliente')}</strong><br>${escapeHtml(c.endereco || r.cidade)}<br>Última: ${ultTxt} • Total: ${formatMoney(total)}<br><div style="margin-top:5px; display:flex; gap:4px;"><button class="btn btn-success btn-sm" onclick="abrirWhatsAppCliente('${c.id}')">💬 Whats</button><button class="btn btn-outline btn-sm" onclick="abrirGpsCliente('${c.id}')">📍 GPS</button><button class="btn btn-primary btn-sm" onclick="gerarOsDoMapa('${c.id}')">🛠️ OS</button></div>`);
+        cm.bindPopup(`<strong>${escapeHtml(c.nome || 'Cliente')}</strong><br>${escapeHtml(c.endereco || r.cidade)}<br>Última: ${ultTxt} • Total: ${formatMoney(total)}<br><div style="margin-top:5px; display:flex; gap:4px; flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="abrirFichaCliente('${c.id}')">👤 Ficha</button><button class="btn btn-success btn-sm" onclick="abrirWhatsAppCliente('${c.id}')">💬 Whats</button><button class="btn btn-outline btn-sm" onclick="abrirGpsCliente('${c.id}')">📍 GPS</button><button class="btn btn-primary btn-sm" onclick="gerarOsDoMapa('${c.id}')">🛠️ OS</button></div>`);
       }
     });
   });
@@ -1221,13 +1630,14 @@ function renderTabelaClientesMapa(listaClientesStats) {
     const temPin = typeof c.lat === 'number' && typeof c.lng === 'number';
     return `<tr>
       <td>
-        <strong>${escapeHtml(c.nome) || '(Sem nome)'}</strong>
+        <strong class="cli-name-link" onclick="abrirFichaCliente('${c.id}')" title="Abrir Ficha do Cliente">${escapeHtml(c.nome) || '(Sem nome)'}</strong>
         ${c.instagram ? `<div>${renderInstagramBadge(c.instagram)}</div>` : ''}
         <div style="font-size:11px; color:var(--muted);">${escapeHtml(endTxt || 'Sem endereço')}</div>
       </td>
       <td><span class="badge ${badgeCor}">${ultTxt}</span></td>
       <td><strong>${formatMoney(total)}</strong></td>
       <td style="text-align:right; white-space:nowrap;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="abrirFichaCliente('${c.id}')" title="Ficha do Cliente">👤</button>
         ${temPin ? `<button type="button" class="btn btn-outline btn-sm" onclick="focarClienteNoMapa('${c.id}')" title="Centralizar no mapa">🎯</button> ` : ''}
         ${hasTel ? `<button type="button" class="btn btn-success btn-sm" onclick="abrirWhatsAppCliente('${c.id}')" title="WhatsApp">💬</button> ` : ''}
         <button type="button" class="btn btn-outline btn-sm" onclick="abrirGpsCliente('${c.id}')" title="Abrir no Google Maps">📍 GPS</button>

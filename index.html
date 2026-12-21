@@ -379,7 +379,7 @@
       </div>
       <div class="card">
         <div class="card-header">
-          <div><h2 class="card-title">Clientes Cadastrados</h2><span class="card-subtitle" id="cli-count-label">0 clientes cadastrados</span></div>
+          <div><h2 class="card-title">Clientes Cadastrados</h2><span class="card-subtitle" id="cli-count-label">0 clientes cadastrados — toque no nome ou em 👤 para abrir a ficha completa</span></div>
           <div class="btn-group">
             <button type="button" class="btn btn-ai btn-sm" onclick="abrirModalCampanha()">📢 Campanha WhatsApp</button>
             <button type="button" class="btn btn-ai btn-sm" style="background:linear-gradient(135deg,#7c3aed 0%,#be185d 100%);" onclick="abrirModalBulkIa()">🤖 Atualizar c/ IA</button>
@@ -554,8 +554,9 @@
             </ul>
           </div>
           <div style="border:1px solid var(--border-light); border-radius:10px; padding:1rem; background:#fff;">
-            <h3 style="font-size:1rem; margin-bottom:0.5rem; color:var(--purple);">4. 👥 Clientes &amp; Campanhas</h3>
+            <h3 style="font-size:1rem; margin-bottom:0.5rem; color:var(--purple);">4. 👥 Clientes, Ficha &amp; Campanhas</h3>
             <ul style="padding-left:1.2rem; font-size:0.88rem; color:#334155; display:flex; flex-direction:column; gap:0.4rem;">
+              <li><strong>👤 Ficha do Cliente:</strong> toque no nome ou em <strong>👤</strong> para ver gráficos, quantas vezes afiou/comprou, histórico completo e registrar reclamações/garantias.</li>
               <li><strong>📢 Campanha WhatsApp:</strong> escolha a cidade, escreva o aviso da viagem e envie pela esteira anti-ban com textos únicos por IA.</li>
               <li><strong>🤖 Atualizar c/ IA:</strong> cole anotações com CPFs/CNPJs para atualizar ou cadastrar novos clientes em lote.</li>
             </ul>
@@ -735,6 +736,165 @@
       <div class="btn-group" style="justify-content:flex-end; margin-top:auto; padding-top:0.5rem; border-top:1px solid var(--border-light);">
         <button type="button" class="btn btn-outline" onclick="fecharModalBulkIa()">Cancelar</button>
         <button type="button" id="bulk-btn-gravar" class="btn btn-success" onclick="confirmarGravacaoBulkIa()">💾 Confirmar e Gravar no Banco</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Ficha Completa do Cliente -->
+<div id="cliente-ficha-modal">
+  <div class="ficha-box">
+    <div class="card-header" style="margin-bottom:0.75rem;">
+      <div>
+        <h2 class="card-title" id="ficha-cli-nome">👤 Ficha do Cliente</h2>
+        <span class="card-subtitle" id="ficha-cli-sub">Resumo cadastral e histórico</span>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" onclick="fecharFichaCliente()">✕</button>
+    </div>
+
+    <div id="ficha-cli-info" class="ficha-info-box"></div>
+    <div id="ficha-cli-acoes" class="btn-group" style="margin-bottom:0.75rem;"></div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Gasto</div>
+        <div class="kpi-value" id="ficha-kpi-total">R$ 0,00</div>
+        <div class="kpi-sub" id="ficha-kpi-total-sub">0 OS • Ticket: R$ 0,00</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">Afiação de Tesouras</div>
+        <div class="kpi-value" id="ficha-kpi-afiacao">R$ 0,00</div>
+        <div class="kpi-sub" id="ficha-kpi-afiacao-sub">0 vez(es) • 0 tesoura(s)</div>
+      </div>
+      <div class="kpi-card purple">
+        <div class="kpi-label">Vendas de Tesouras</div>
+        <div class="kpi-value" id="ficha-kpi-vendas">R$ 0,00</div>
+        <div class="kpi-sub" id="ficha-kpi-vendas-sub">0 vez(es) • 0 tesoura(s)</div>
+      </div>
+      <div class="kpi-card orange">
+        <div class="kpi-label">Última Visita</div>
+        <div class="kpi-value" id="ficha-kpi-ultima" style="font-size:1.1rem;">—</div>
+        <div class="kpi-sub" id="ficha-kpi-ultima-sub">0 atend. agenda</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">Reclamações / Ocorrências</div>
+        <div class="kpi-value" id="ficha-kpi-reclamacoes">0</div>
+        <div class="kpi-sub" id="ficha-kpi-reclamacoes-sub">0 em aberto</div>
+      </div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="card" style="margin-bottom:0;">
+        <div class="card-header">
+          <div><h3 class="card-title">Evolução de Valores</h3><span class="card-subtitle" id="ficha-chart-evolucao-sub">Afiação vs Vendas por atendimento</span></div>
+        </div>
+        <div class="chart-box" style="height:210px;"><canvas id="ficha-chart-evolucao"></canvas></div>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <div class="card-header">
+          <div><h3 class="card-title">Divisão: Afiação vs Compras</h3><span class="card-subtitle" id="ficha-chart-divisao-sub">Proporção financeira (R$)</span></div>
+        </div>
+        <div class="chart-box" style="height:210px;"><canvas id="ficha-chart-divisao"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Reclamações / Garantias / Ocorrências -->
+    <div class="card" style="border-left:4px solid var(--danger);">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">⚠️ Reclamações, Garantias &amp; Ocorrências</h3>
+          <span class="card-subtitle">Registre reclamações, retrabalhos ou anotações importantes de atendimento</span>
+        </div>
+        <button type="button" id="ficha-oc-btn-novo" class="btn btn-danger btn-sm" onclick="toggleFormOcorrenciaFicha()">+ Registrar Reclamação / Nota</button>
+      </div>
+
+      <form id="ficha-oc-form" onsubmit="handleSaveOcorrenciaFicha(event)" style="display:none; background:#f8fafc; padding:0.75rem; border:1px solid var(--border); margin-bottom:0.75rem;">
+        <input type="hidden" id="ficha-oc-edit-id" />
+        <div class="grid" style="margin-bottom:0.65rem;">
+          <div class="form-group"><label for="ficha-oc-data">Data</label><input type="date" id="ficha-oc-data" required /></div>
+          <div class="form-group">
+            <label for="ficha-oc-tipo">Tipo</label>
+            <select id="ficha-oc-tipo">
+              <option value="Reclamação / Garantia">Reclamação / Garantia</option>
+              <option value="Retrabalho / Ajuste">Retrabalho / Ajuste</option>
+              <option value="Problema NF / Cadastro">Problema NF / Cadastro</option>
+              <option value="Observação / Preferência">Observação / Preferência</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="ficha-oc-os">OS Relacionada (Opcional)</label>
+            <select id="ficha-oc-os"><option value="">Geral / Sem OS vinculada</option></select>
+          </div>
+          <div class="form-group">
+            <label for="ficha-oc-status">Status</label>
+            <select id="ficha-oc-status">
+              <option value="Em aberto">Em aberto</option>
+              <option value="Resolvida">Resolvida</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:0.65rem;">
+          <label for="ficha-oc-desc">Descrição da Reclamação / Ocorrência</label>
+          <textarea id="ficha-oc-desc" required style="min-height:60px;" placeholder="Ex: Cliente relatou que a tesoura fio navalha ficou prendendo na ponta..."></textarea>
+        </div>
+        <div class="form-group" style="margin-bottom:0.75rem;">
+          <label for="ficha-oc-solucao">Solução / Combinado (Opcional)</label>
+          <input type="text" id="ficha-oc-solucao" placeholder="Ex: Reafiada sem custo na garantia em 20/12..." />
+        </div>
+        <div class="btn-group" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="fecharFormOcorrenciaFicha()">Cancelar</button>
+          <button type="submit" id="ficha-oc-submit-btn" class="btn btn-danger btn-sm">💾 Salvar Registro</button>
+        </div>
+      </form>
+
+      <div id="ficha-oc-lista"></div>
+    </div>
+
+    <!-- Histórico de OS -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">🛠️ Histórico de Ordens de Serviço</h3>
+          <span class="card-subtitle" id="ficha-os-count">0 OS encontradas</span>
+        </div>
+      </div>
+      <div class="table-wrapper" style="max-height:240px; overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Nº OS</th>
+              <th>Data</th>
+              <th>Serviços / Valores</th>
+              <th>Status</th>
+              <th style="text-align:right;">Total</th>
+              <th style="text-align:right;">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="ficha-os-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Histórico na Agenda -->
+    <div class="card" style="margin-bottom:0;">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">📅 Histórico na Agenda</h3>
+          <span class="card-subtitle" id="ficha-ag-count">0 agendamento(s) encontrado(s)</span>
+        </div>
+      </div>
+      <div class="table-wrapper" style="max-height:190px; overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Data / Hora</th>
+              <th>Serviço</th>
+              <th>Status</th>
+              <th>Observação</th>
+            </tr>
+          </thead>
+          <tbody id="ficha-ag-tbody"></tbody>
+        </table>
       </div>
     </div>
   </div>
