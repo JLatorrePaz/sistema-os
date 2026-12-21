@@ -1576,7 +1576,6 @@ function atualizarPinosMapa() {
   const coresHex = { verde: '#16a34a', amarelo: '#d97706', vermelho: '#dc2626', roxo: '#9333ea' };
   const bounds = [];
 
-  // 1. Bolinhas resumo das cidades (esconde a bolinha da cidade selecionada para não cobrir os clientes)
   if (filtroCamada !== 'prospects') {
     regioes.forEach(r => {
       if (filtroTempo && r.statusCor !== filtroTempo) return;
@@ -1599,7 +1598,6 @@ function atualizarPinosMapa() {
     });
   }
 
-  // 2. Pinos individuais dos clientes (com a cor individual de cada cliente!)
   if (filtroCamada !== 'prospects') {
     const cliParaPlotar = [];
     if (buscaQ) {
@@ -1650,7 +1648,6 @@ function atualizarPinosMapa() {
     });
   }
 
-  // 3. Pinos Roxos (Estabelecimentos ainda NÃO cadastrados)
   if (filtroCamada !== 'clientes' && mapaProspects.length) {
     mapaProspects.forEach(p => {
       if (buscaQ && !normText([p.nome, p.tipoLabel, p.endereco, p.cidade].join(' ')).includes(buscaQ)) return;
@@ -1693,7 +1690,6 @@ function selecionarRegiaoMapa(cityKey, darZoom = true) {
 
   atualizarCamadasEListaMapa();
 
-  // Auto-localiza os endereços dos clientes dessa cidade que ainda não têm lat/lng
   if (navigator.onLine) {
     const semPin = r.clientes.map(x => x.cliente).filter(c => c.endereco && (typeof c.lat !== 'number' || typeof c.lng !== 'number'));
     if (semPin.length) pincarRuasDaCidade(cityKey, false);
@@ -1783,7 +1779,6 @@ function renderListaLateralMapa() {
   const filtroCamada = document.getElementById('mapa-filtro-camada').value;
   const regioes = obterRegioesMapa();
 
-  // 1. Modo Busca por texto
   if (buscaQ) {
     const cliEnc = [];
     if (filtroCamada !== 'prospects') {
@@ -1809,7 +1804,6 @@ function renderListaLateralMapa() {
     return;
   }
 
-  // 2. Modo Cidade Selecionada
   if (mapaRegiaoSelecionada) {
     const r = regioes.find(x => x.key === mapaRegiaoSelecionada);
     if (!r) { voltarVisaoGeralMapa(); return; }
@@ -1832,7 +1826,6 @@ function renderListaLateralMapa() {
     return;
   }
 
-  // 3. Modo "Somente Novos Roxos" sem cidade selecionada
   if (filtroCamada === 'prospects') {
     tituloEl.textContent = `🟣 Novos Locais na Área (${mapaProspects.length})`;
     subEl.textContent = mapaProspects.length ? 'Toque em + Cadastrar para salvar no sistema' : 'Use o botão "🟣 Buscar Novos nesta Área" acima';
@@ -1841,7 +1834,6 @@ function renderListaLateralMapa() {
     return;
   }
 
-  // 4. Visão Geral (Lista de Cidades + eventuais Roxos encontrados)
   const regsFiltradas = regioes.filter(r => !filtroTempo || r.statusCor === filtroTempo);
   const prosGeral = (filtroCamada === 'tudo') ? mapaProspects : [];
 
@@ -2039,26 +2031,25 @@ async function buscarProspectsMapa() {
   const cat = document.getElementById('mapa-prospect-cat').value;
   const termo = normText(document.getElementById('mapa-prospect-termo').value);
   const b = leafletMap.getBounds(), c = leafletMap.getCenter();
-  const s = Math.max(b.getSouth(), c.lat - 0.18), n = Math.min(b.getNorth(), c.lat + 0.18);
-  const w = Math.max(b.getWest(), c.lng - 0.22), e = Math.min(b.getEast(), c.lng + 0.22);
+  const s = Math.max(b.getSouth(), c.lat - 0.12), n = Math.min(b.getNorth(), c.lat + 0.12);
+  const w = Math.max(b.getWest(), c.lng - 0.15), e = Math.min(b.getEast(), c.lng + 0.15);
   const bbox = `${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)}`;
 
   const partesQuery = [];
-  if (cat === 'todos' || cat === 'barbearia') {
-    partesQuery.push(`nwr["shop"~"^(hairdresser|barber)$"](${bbox});`);
-    partesQuery.push(`nwr["craft"="barber"](${bbox});`);
-    partesQuery.push(`nwr["name"~"barbearia|barber",i](${bbox});`);
+  if (cat === 'todos') {
+    partesQuery.push(`nwr["shop"~"^(hairdresser|barber|beauty|pet|pet_grooming)$"];`);
+    partesQuery.push(`nwr["craft"="barber"];`);
+    partesQuery.push(`nwr["amenity"="veterinary"];`);
+  } else if (cat === 'barbearia') {
+    partesQuery.push(`nwr["shop"~"^(hairdresser|barber)$"];`);
+    partesQuery.push(`nwr["craft"="barber"];`);
+  } else if (cat === 'salao') {
+    partesQuery.push(`nwr["shop"~"^(hairdresser|beauty)$"];`);
+  } else if (cat === 'pet') {
+    partesQuery.push(`nwr["shop"~"^(pet|pet_grooming)$"];`);
+    partesQuery.push(`nwr["amenity"="veterinary"];`);
   }
-  if (cat === 'todos' || cat === 'salao') {
-    partesQuery.push(`nwr["shop"~"^(hairdresser|beauty)$"](${bbox});`);
-    partesQuery.push(`nwr["name"~"sal[aã]o|cabeleireir|est[eé]tica|studio|manicure",i](${bbox});`);
-  }
-  if (cat === 'todos' || cat === 'pet') {
-    partesQuery.push(`nwr["shop"~"^(pet|pet_grooming)$"](${bbox});`);
-    partesQuery.push(`nwr["amenity"="veterinary"](${bbox});`);
-    partesQuery.push(`nwr["name"~"pet|banho|tosa",i](${bbox});`);
-  }
-  const ql = `[out:json][timeout:25];(${partesQuery.join('')});out center 150;`;
+  const ql = `[out:json][timeout:20][bbox:${bbox}];(${partesQuery.join('')});out center 200;`;
 
   const btn = document.getElementById('btn-mapa-buscar-novos'), stBar = document.getElementById('mapa-status-bar');
   mapaProspectsBuscando = true;
@@ -2066,10 +2057,22 @@ async function buscarProspectsMapa() {
   if (stBar) stBar.textContent = '🟣 Buscando barbearias, salões e pet shops na área visível do mapa...';
 
   let data = null;
-  for (const endpoint of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
+  const endpoints = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+  ];
+  for (const endpoint of endpoints) {
     try {
-      const res = await fetchComTimeout(endpoint, { method: 'POST', body: `data=${encodeURIComponent(ql)}` }, 25000);
-      if (res.ok) { data = await res.json(); if (data && Array.isArray(data.elements)) break; }
+      const res = await fetchComTimeout(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+        body: `data=${encodeURIComponent(ql)}`
+      }, 22000);
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json && Array.isArray(json.elements)) { data = json; break; }
+      }
     } catch {}
   }
 
@@ -2090,7 +2093,7 @@ async function buscarProspectsMapa() {
 
   data.elements.forEach(el => {
     const tags = el.tags || {};
-    const nome = String(tags.name || '').trim();
+    const nome = String(tags.name || tags.brand || tags.operator || '').trim();
     const lat = el.lat ?? el.center?.lat;
     const lng = el.lon ?? el.center?.lon;
     if (!nome || typeof lat !== 'number' || typeof lng !== 'number') return;
@@ -2199,7 +2202,6 @@ function abrirBuscaGoogleMapsRegiao() {
     window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, '_blank');
   }
 }
-
 // ================= GASTOS =================
 function resetGastoForm() {
   document.getElementById('gasto-form').reset(); document.getElementById('gasto-edit-id').value = '';
