@@ -50,6 +50,7 @@ let osNumeroSugerido = '', osClienteTravadoId = '', osPermitirMesmoTelefone = fa
 let gemHistorico = [], gemRespostasTexto = {}, gemOcupado = false;
 let campanhaFila = [], campanhaIndex = 0, campanhaContadorEnvios = 0, bulkIaAlteracoes = [], roteiroIaLista = [];
 let dupGruposAtuais = [], dupIgnoradosSet = new Set();
+let orgIaAlteracoes = [], orgIaParar = false, orgIaRodando = false, orgJaAnalisadosSet = new Set();
 let mapaCidadesCache = {}, leafletMap = null, mapaTileLayer = null, mapaLayerCidades = null, mapaLayerClientes = null, mapaLayerProspects = null;
 let mapaRegiaoSelecionada = '', mapaGeocodingAtivo = false, mapaPinandoRuas = false;
 let mapaProspects = [], mapaProspectsBuscando = false, mapaPinAtivoId = '';
@@ -981,7 +982,6 @@ function novaOsDaFicha(cliId) { fecharFichaCliente(); switchTab('os'); resetOsFo
 function agendarDaFicha(cliId) { fecharFichaCliente(); switchTab('agenda'); abrirModalAgenda(agDiaSel, '09:00'); selecionarClienteAgenda(cliId); }
 function editarCliDaFicha(cliId) { fecharFichaCliente(); switchTab('clientes'); editCliente(cliId); }
 function editarOsDaFicha(osId) { fecharFichaCliente(); switchTab('os'); editOs(osId); }
-
 // ================= BUSCA & ATUALIZAÇÃO NA OS =================
 function filtrarClientesRapido(qRaw) {
   const qNorm = normText(qRaw), qDigits = onlyDigits(qRaw), qTelKey = normalizarTelefoneChave(qRaw);
@@ -1171,9 +1171,13 @@ function grupoEstaIgnorado(membros) {
 const PALAVRAS_GENERICAS_NOME = new Set([
   'barbearia','barbershop','barber','salao','studio','estetica','pet','shop','petshop','banho','tosa',
   'cabelo','cabeleireiro','cabeleireira','hair','beauty','beleza','centro','espaco','clube','club',
-  'ltda','eireli','mei','rs','sc','pr','sp','poa','floripa','canoas','caxias','gravatai','cachoeirinha',
-  'passo','fundo','torres','alvorada','viamao','esteio','sapucaia','montenegro','carazinho','imbituba',
-  'sao','santa','maria','sul','do','da','de','dos','das','e','em','na','no','masculino','feminino'
+  'ltda','eireli','mei','rs','sc','pr','sp','poa','floripa','florianopolis','canoas','caxias','gravatai',
+  'cachoeirinha','passo','fundo','torres','alvorada','viamao','esteio','sapucaia','montenegro','carazinho',
+  'imbituba','marau','farroupilha','gramado','bento','goncalves','lajeado','pelotas','icara','criciuma',
+  'tubarao','palhoca','santa','maria','sul','norte','leste','oeste','sao','do','da','de','dos','das','e',
+  'em','na','no','masculino','feminino','rua','av','avenida','rod','rodovia','bairro','vila','sala','loja',
+  'zona','sepe','antonio','patrulha','capao','canoa','xangrila','eldorado','sapiranga','campo','bom','novo',
+  'hamburgo','leopoldo','vacaria','itajai','bombinhas','brusque','cruz','sem','cpf','cnpj'
 ]);
 function extrairTokensSignificativos(nome) {
   return normText(nome).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length >= 3 && !PALAVRAS_GENERICAS_NOME.has(w));
@@ -1208,7 +1212,7 @@ function pontuarClientePrincipal(c, countsVinculo) {
   return pts;
 }
 
-function agruparClientesDuplicados(incluirSemDdd = true) {
+function agruparClientesDuplicados(incluirSemDdd = true, incluirNomes = false) {
   const n = clientes.length;
   if (n < 2) return [];
 
@@ -1222,6 +1226,7 @@ function agruparClientesDuplicados(incluirSemDdd = true) {
   const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[rb] = ra; };
 
   const cpfMap = new Map(), telMap = new Map(), telSuffixMap = new Map(), semDddMap = new Map();
+  const nomeExatoMap = new Map(), parTokensMap = new Map();
   const motivosPorIdx = Array.from({ length: n }, () => new Set());
 
   clientes.forEach((c, idx) => {
@@ -1242,6 +1247,25 @@ function agruparClientesDuplicados(incluirSemDdd = true) {
       if (semK) {
         if (!semDddMap.has(semK)) semDddMap.set(semK, []);
         semDddMap.get(semK).push(idx);
+      }
+    }
+
+    if (incluirNomes) {
+      const nFull = normText(c.nome);
+      const tokens = Array.from(new Set(extrairTokensSignificativos(c.nome)));
+      if (nFull.length >= 6 && tokens.length >= 1) {
+        if (!nomeExatoMap.has(nFull)) nomeExatoMap.set(nFull, []);
+        nomeExatoMap.get(nFull).push(idx);
+      }
+      if (tokens.length >= 2) {
+        const top = tokens.slice(0, 5).sort();
+        for (let i = 0; i < top.length; i++) {
+          for (let j = i + 1; j < top.length; j++) {
+            const par = `${top[i]}|${top[j]}`;
+            if (!parTokensMap.has(par)) parTokensMap.set(par, []);
+            parTokensMap.get(par).push(idx);
+          }
+        }
       }
     }
   });
@@ -1282,6 +1306,19 @@ function agruparClientesDuplicados(incluirSemDdd = true) {
     });
   }
 
+  if (incluirNomes) {
+    nomeExatoMap.forEach(idxs => {
+      if (idxs.length < 2) return;
+      for (let i = 1; i < idxs.length; i++) union(idxs[0], idxs[i]);
+      idxs.forEach(i => motivosPorIdx[i].add('Nome parecido'));
+    });
+    parTokensMap.forEach(idxs => {
+      if (idxs.length < 2 || idxs.length > 6) return;
+      for (let i = 1; i < idxs.length; i++) union(idxs[0], idxs[i]);
+      idxs.forEach(i => motivosPorIdx[i].add('Nome parecido'));
+    });
+  }
+
   const countsVinculo = {};
   ordens.forEach(o => { if (o.clienteId) countsVinculo[o.clienteId] = (countsVinculo[o.clienteId] || 0) + 1; });
   agenda.forEach(a => { if (a.clienteId) countsVinculo[a.clienteId] = (countsVinculo[a.clienteId] || 0) + 1; });
@@ -1307,13 +1344,16 @@ function agruparClientesDuplicados(incluirSemDdd = true) {
 
     const motivosArr = Array.from(motivos);
     const temCpfIgual = motivosArr.includes('CPF/CNPJ');
-    const compativel = temCpfIgual || nomesSaoCompativeis(membros);
+    const temTelIgual = motivosArr.includes('Telefone');
+    const soPorNome = !temCpfIgual && !temTelIgual && motivosArr.includes('Nome parecido');
+    const compativel = !soPorNome && (temCpfIgual || nomesSaoCompativeis(membros));
     grupos.push({
       id: uid(),
       membros,
       principalId,
       motivos: motivosArr,
       seguro: compativel,
+      soPorNome,
       countsVinculo
     });
   });
@@ -1389,7 +1429,8 @@ function fecharModalDuplicados() {
 
 function renderModalDuplicados() {
   const incluirSemDdd = document.getElementById('dup-incluir-sem-ddd')?.checked ?? true;
-  dupGruposAtuais = agruparClientesDuplicados(incluirSemDdd);
+  const incluirNomes = document.getElementById('dup-incluir-nomes')?.checked ?? false;
+  dupGruposAtuais = agruparClientesDuplicados(incluirSemDdd, incluirNomes);
 
   const totalRegistrosExtras = dupGruposAtuais.reduce((s, g) => s + (g.membros.length - 1), 0);
   const segurosCount = dupGruposAtuais.filter(g => g.seguro).length;
@@ -1399,8 +1440,8 @@ function renderModalDuplicados() {
     ? `${dupGruposAtuais.length} grupo(s) encontrado(s) (${totalRegistrosExtras} cadastro(s) repetido(s))`
     : '✅ Nenhum cadastro duplicado encontrado!';
   document.getElementById('dup-resumo-sub').textContent = dupGruposAtuais.length
-    ? `${segurosCount} seguro(s) para mesclar • ${ambiguosCount} com nomes diferentes para revisar`
-    : 'Todos os clientes possuem CPF/CNPJ e telefones únicos.';
+    ? `${segurosCount} seguro(s) para mesclar • ${ambiguosCount} para revisar manualmente`
+    : (incluirNomes ? 'Nenhum duplicado encontrado nem por nome parecido.' : 'Dica: marque "Incluir nomes parecidos" para achar quem tem só CPF em um e só Tel no outro.');
 
   const btnSeguros = document.getElementById('dup-btn-mesclar-seguros');
   btnSeguros.style.display = segurosCount > 0 ? 'inline-flex' : 'none';
@@ -1411,16 +1452,18 @@ function renderModalDuplicados() {
 
   const listaEl = document.getElementById('dup-lista');
   if (!dupGruposAtuais.length) {
-    listaEl.innerHTML = `<div class="empty-state">Tudo limpo por aqui! Não há clientes duplicados por CPF/CNPJ ou Telefone.</div>`;
+    listaEl.innerHTML = `<div class="empty-state">Tudo limpo por aqui! Não há clientes duplicados com os filtros atuais.</div>`;
     return;
   }
 
   listaEl.innerHTML = dupGruposAtuais.map((g, idx) => {
     const preview = calcularPreviewMesclagem(g);
-    const motivosBadges = g.motivos.map(m => `<span class="badge ${m === 'CPF/CNPJ' ? 'badge-concluida' : (m === 'Sem DDD' ? 'badge-sem-nf' : 'badge-agendado')}">${escapeHtml(m)}</span>`).join(' ');
+    const motivosBadges = g.motivos.map(m => `<span class="badge ${m === 'CPF/CNPJ' ? 'badge-concluida' : (m === 'Sem DDD' ? 'badge-sem-nf' : (m === 'Nome parecido' ? 'badge-roxo' : 'badge-agendado'))}">${escapeHtml(m)}</span>`).join(' ');
     const statusBadge = g.seguro
       ? `<span class="badge badge-concluida">⚡ Mesclagem Segura</span>`
-      : `<span class="badge badge-cancelado">⚠️ Nomes diferentes — revisar</span>`;
+      : (g.soPorNome
+        ? `<span class="badge badge-cancelado">⚠️ Conferir se é a mesma pessoa</span>`
+        : `<span class="badge badge-cancelado">⚠️ Nomes diferentes — revisar</span>`);
 
     const linhasHtml = g.membros.map(m => {
       const isP = m.id === g.principalId;
@@ -1630,6 +1673,264 @@ async function mesclarTodosSegurosDuplicados() {
   renderClientes();
   renderOsList();
   renderModalDuplicados();
+}
+
+// ================= ORGANIZAR CADASTROS COM IA =================
+function textoTemMojibake(s) {
+  return /Ã[¡-¿\u0080-\u00bf]|ã[ºª]|Â|\uFFFD/.test(String(s || ''));
+}
+function telefoneTemSujeira(t) {
+  const s = String(t || '').trim();
+  if (!s) return false;
+  return /^\/\/|^-|^0\d{2}|^\+?55/.test(s);
+}
+function clienteTemAcentoQuebradoOuTelSujo(c) {
+  return textoTemMojibake(c.nome) || textoTemMojibake(c.endereco) || textoTemMojibake(c.cidade) || telefoneTemSujeira(c.telefone);
+}
+function clientePrecisaOrganizar(c) {
+  if (clienteTemAcentoQuebradoOuTelSujo(c)) return true;
+  const nome = String(c.nome || '').trim();
+  const cid = String(c.cidade || '').trim();
+  const est = String(c.estado || '').trim();
+  if (!nome && !cid) return false;
+  if (/[\/\|\n]/.test(nome)) return true;
+  if (/\b(rua|r\.|av\.?|avenida|rod\.?|rodovia|travessa|estrada|alameda|sala\s*\d|loja\s*\d)\b/i.test(nome)) return true;
+  if (/\b(rs|sc|pr|sp)\s*$/i.test(nome)) return true;
+  if (!cid && (nome.includes(' - ') || /(canoas|gravatai|cachoeirinha|poa|porto alegre|floripa|florianopolis|caxias|torres|alvorada|viamao|esteio|sapucaia|montenegro|carazinho|marau|passo fundo|farroupilha|gramado|bento|imbituba|lajeado|pelotas|icara|criciuma|tubarao|palhoca|santa maria|capao|xangrila|eldorado|sapiranga|campo bom|novo hamburgo|sao leopoldo|vacaria|itajai|bombinhas|brusque|\bbg\b)/i.test(normText(nome)))) return true;
+  if (cid && !est) return true;
+  if (cid && /^(floripa|poa|bg|capao)$/i.test(normText(cid))) return true;
+  return false;
+}
+function obterCandidatosOrganizarIa(filtro) {
+  return clientes.filter(c => {
+    if (filtro === 'todos') return true;
+    if (orgJaAnalisadosSet.has(c.id)) return false;
+    if (filtro === 'sem_cidade') return !String(c.cidade || '').trim() || !String(c.estado || '').trim();
+    if (filtro === 'acentos') return clienteTemAcentoQuebradoOuTelSujo(c);
+    return clientePrecisaOrganizar(c);
+  });
+}
+function atualizarContagemOrganizarIa() {
+  const filtro = document.getElementById('org-filtro-tipo')?.value || 'suspeitos';
+  const cands = obterCandidatosOrganizarIa(filtro);
+  const el = document.getElementById('org-contagem-txt');
+  if (!el) return;
+  el.textContent = cands.length
+    ? `📋 ${cands.length} cliente(s) encontrado(s) para análise neste filtro.`
+    : `✅ Nenhum cliente pendente neste filtro!`;
+}
+function limparTelefoneOrganizado(telIa, telOrig) {
+  const bruto = String(telIa || telOrig || '').trim();
+  if (!bruto) return '';
+  if (onlyDigits(bruto).length < 8) return bruto;
+  const limpo = extrairTelefoneLimpo(bruto);
+  if (limpo.length === 10 || limpo.length === 11) return formatarTelefoneBr(limpo);
+  return bruto.replace(/^\/\/+/, '').replace(/^-+/, '').trim();
+}
+function abrirModalOrganizarIa() {
+  orgIaAlteracoes = []; orgIaParar = false; orgIaRodando = false;
+  document.getElementById('org-etapa-config').style.display = 'flex';
+  document.getElementById('org-etapa-revisao').style.display = 'none';
+  document.getElementById('org-progress-wrap').style.display = 'none';
+  document.getElementById('org-btn-iniciar').disabled = false;
+  atualizarContagemOrganizarIa();
+  document.getElementById('organizar-ia-modal').classList.add('open');
+}
+function fecharModalOrganizarIa() {
+  if (orgIaRodando) orgIaParar = true;
+  document.getElementById('organizar-ia-modal').classList.remove('open');
+}
+function voltarConfigOrganizarIa() {
+  document.getElementById('org-etapa-revisao').style.display = 'none';
+  document.getElementById('org-etapa-config').style.display = 'flex';
+  document.getElementById('org-progress-wrap').style.display = 'none';
+  atualizarContagemOrganizarIa();
+}
+function pararOrganizarIa() {
+  orgIaParar = true;
+  const btn = document.getElementById('org-btn-parar');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Finalizando lote atual...'; }
+}
+async function iniciarOrganizarIa() {
+  if (orgIaRodando) return;
+  const key = (empresa.geminiKey || '').trim();
+  if (!key) { showToast('Configure sua chave Gemini na aba Config para usar a IA.', 'warn'); return; }
+  if (!navigator.onLine) { showToast('Sem internet para organizar com a IA.', 'error'); return; }
+
+  const filtro = document.getElementById('org-filtro-tipo').value;
+  const qtdMax = parseInt(document.getElementById('org-lote-qtd').value, 10) || 0;
+  const todosCands = obterCandidatosOrganizarIa(filtro);
+  const selecionados = qtdMax > 0 ? todosCands.slice(0, qtdMax) : todosCands;
+  if (!selecionados.length) { showToast('Nenhum cliente encontrado neste filtro.', 'warn'); return; }
+
+  orgIaRodando = true; orgIaParar = false; orgIaAlteracoes = [];
+  const btnIni = document.getElementById('org-btn-iniciar'), btnParar = document.getElementById('org-btn-parar');
+  const progWrap = document.getElementById('org-progress-wrap'), progTxt = document.getElementById('org-progress-txt');
+  const progPct = document.getElementById('org-progress-pct'), progBar = document.getElementById('org-progress-bar');
+
+  btnIni.disabled = true; btnParar.disabled = false; btnParar.textContent = '⏹ Parar e Ver Conferência';
+  progWrap.style.display = 'block';
+
+  const TAM_LOTE = 20;
+  const totalLotes = Math.ceil(selecionados.length / TAM_LOTE);
+  let errosLotes = 0;
+
+  for (let i = 0; i < selecionados.length; i += TAM_LOTE) {
+    if (orgIaParar) break;
+    const loteNum = Math.floor(i / TAM_LOTE) + 1;
+    const fatia = selecionados.slice(i, i + TAM_LOTE);
+    const pct = Math.round((loteNum - 1) / totalLotes * 100);
+    progTxt.textContent = `Analisando lote ${loteNum} de ${totalLotes} (${fatia.length} clientes)...`;
+    progPct.textContent = `${pct}%`; progBar.style.width = `${pct}%`;
+
+    const dadosEnvio = fatia.map(c => ({
+      id: c.id,
+      nome: c.nome || '',
+      telefone: c.telefone || '',
+      endereco: c.endereco || '',
+      cidade: c.cidade || '',
+      estado: c.estado || ''
+    }));
+
+    const promptOrg = `Você é um organizador especialista em cadastros brasileiros de barbearias, salões e pet shops (maioria no RS e SC).
+Recebi um array JSON de clientes com nomes vindos da agenda do celular (cheios de cidade, estado, endereço grudado, erros de digitação, acentos quebrados UTF-8 e telefones com //, - ou 0 no DDD).
+Para CADA cliente, devolva os campos limpos e separados seguindo RIGOROSAMENTE:
+1. "nome": mantenha o nome da pessoa e/ou nome da barbearia/salão/pet shop (ex: "Valdo Rodrigues / Barbearia Via H3 - Porto Alegre Rs ( Zona Norte)" -> "Valdo Rodrigues (Barbearia Via H3)"). REMOVA rua, número, bairro, cidade, RS/SC e barras sobrando. Corrija acentos quebrados (ex: "JoÃ£o" -> "João", "ClÃ©ber" -> "Cléber", "PATRÃCIA" -> "Patrícia", "JÃºnior" -> "Júnior"). Não apague informações úteis de empresa/apelido.
+2. "endereco": extraia rua, número, sala, bairro, shopping ou centro comercial que estava grudado no nome ou já no campo endereco. Corrija acentos/typos óbvios.
+3. "cidade": nome completo em Title Case quando estiver claro no nome/endereço/cidade (ex: "PASSO FUNDO" -> "Passo Fundo", "Cavhoeirinha" -> "Cachoeirinha", "Floripa" -> "Florianópolis", "POA" -> "Porto Alegre", "BG" -> "Bento Gonçalves", "Criciãºma" -> "Criciúma", "IÃARA" -> "Içara", "NOVA PETRÃ“POLIS" -> "Nova Petrópolis", "ViamÃ£o" -> "Viamão", "Sao Sepe" -> "São Sepé"). NÃO chute abreviações cortadas/ambíguas como "SÃO", "CA", "GRA", "IMB" (nesse caso mantenha vazio ou o que já estava).
+4. "estado": UF com 2 letras maiúsculas ("RS", "SC", etc.) quando estiver escrita no registro OU quando a cidade for inequivocamente conhecida no Brasil (ex: Porto Alegre/Cachoeirinha/Caxias do Sul/Passo Fundo/Gravataí/Canoas/Torres/Santa Maria -> "RS"; Florianópolis/Criciúma/Içara/Imbituba/Palhoça/Itajaí/Bombinhas/Brusque -> "SC"). Se não tiver certeza, deixe "".
+5. "telefone": limpe prefixos como "//55", "+55", "-", e "0" antes do DDD. NÃO invente DDD faltante nem altere dígitos.
+6. NUNCA invente endereço, cidade ou telefone que não exista no registro original.
+7. Retorne ESTRITAMENTE um array JSON puro (sem markdown):
+[{"id":"","nome":"","telefone":"","endereco":"","cidade":"","estado":""}]
+
+CLIENTES:
+${JSON.stringify(dadosEnvio)}`;
+
+    try {
+      const resp = await chamarApiGemini(key, promptOrg, false, false);
+      const matchJson = resp.texto.replace(/^```json\s*/i, '').replace(/```$/i, '').trim().match(/\[[\s\S]*\]/);
+      if (matchJson) {
+        const arr = JSON.parse(matchJson[0]);
+        if (Array.isArray(arr)) {
+          arr.forEach(item => {
+            const orig = fatia.find(x => x.id === item.id);
+            if (!orig) return;
+            const novoNome = String(item.nome ?? orig.nome ?? '').trim();
+            const novoTel = limparTelefoneOrganizado(item.telefone, orig.telefone);
+            const novoEnd = String(item.endereco ?? orig.endereco ?? '').trim();
+            const novaCid = item.cidade ? titleCaseBr(String(item.cidade).trim()) : String(orig.cidade || '').trim();
+            const novaUf = item.estado ? String(item.estado).trim().toUpperCase().slice(0, 2) : String(orig.estado || '').trim().toUpperCase();
+
+            const mudancas = [];
+            const check = (campo, label, de, para) => {
+              const sDe = String(de || '').trim(), sPara = String(para || '').trim();
+              if (sPara !== sDe) mudancas.push({ campo, label, de: sDe, para: sPara });
+            };
+            check('nome', 'Nome', orig.nome, novoNome);
+            check('telefone', 'Telefone', orig.telefone, novoTel);
+            check('endereco', 'Endereço', orig.endereco, novoEnd);
+            check('cidade', 'Cidade', orig.cidade, novaCid);
+            check('estado', 'UF', orig.estado, novaUf);
+
+            if (mudancas.length) {
+              orgIaAlteracoes.push({
+                cliente: orig,
+                novo: { nome: novoNome, telefone: novoTel, endereco: novoEnd, cidade: novaCid, estado: novaUf },
+                mudancas
+              });
+            } else {
+              orgJaAnalisadosSet.add(orig.id);
+            }
+          });
+        }
+      }
+    } catch (err) {
+      errosLotes++;
+      console.warn('Erro no lote organizar IA:', err);
+    }
+
+    const pctFim = Math.round((loteNum / totalLotes) * 100);
+    progPct.textContent = `${pctFim}%`; progBar.style.width = `${pctFim}%`;
+  }
+
+  orgIaRodando = false; btnIni.disabled = false;
+  if (errosLotes > 0) showToast(`Aviso: ${errosLotes} lote(s) falharam (limite da API ou internet).`, 'warn');
+
+  renderRevisaoOrganizarIa();
+  document.getElementById('org-etapa-config').style.display = 'none';
+  document.getElementById('org-etapa-revisao').style.display = 'flex';
+}
+function renderRevisaoOrganizarIa() {
+  const tbody = document.getElementById('org-revisao-tbody');
+  document.getElementById('org-revisao-resumo').textContent = `${orgIaAlteracoes.length} cliente(s) com sugestões de melhoria`;
+  const btnAplicar = document.getElementById('org-btn-aplicar');
+  btnAplicar.disabled = orgIaAlteracoes.length === 0;
+
+  if (!orgIaAlteracoes.length) {
+    tbody.innerHTML = `<tr><td colspan="3" class="empty-state">Nenhuma alteração necessária encontrada neste lote!</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = orgIaAlteracoes.map((item, idx) => {
+    const c = item.cliente;
+    const diffs = item.mudancas.map(m =>
+      `<div class="bulk-diff-item"><strong>${m.label}:</strong> ${m.de ? `<em>${escapeHtml(m.de)}</em>` : '<em>(vazio)</em>'} ➔ <span class="novo">${m.para ? escapeHtml(m.para) : '(vazio)'}</span></div>`
+    ).join('');
+    const subDoc = [c.cpfCnpj, c.instagram].filter(Boolean).join(' • ');
+    return `<tr>
+      <td style="text-align:center;"><input type="checkbox" class="org-item-check" data-idx="${idx}" checked /></td>
+      <td><strong>${escapeHtml(c.nome || '(Sem nome)')}</strong>${subDoc ? `<div style="font-size:11px; color:var(--muted);">${escapeHtml(subDoc)}</div>` : ''}</td>
+      <td>${diffs}</td>
+    </tr>`;
+  }).join('');
+}
+function toggleTodosOrganizarIa() {
+  const checks = document.querySelectorAll('.org-item-check');
+  if (!checks.length) return;
+  const todos = Array.from(checks).every(ch => ch.checked);
+  checks.forEach(ch => { ch.checked = !todos; });
+}
+async function aplicarAlteracoesOrganizarIa() {
+  if (!currentUser) return;
+  const checks = Array.from(document.querySelectorAll('.org-item-check:checked'));
+  if (!checks.length) { showToast('Selecione pelo menos um cliente para aplicar.', 'warn'); return; }
+
+  const btn = document.getElementById('org-btn-aplicar');
+  btn.disabled = true; btn.textContent = '💾 Salvando...';
+
+  const atualizados = [];
+  checks.forEach(ch => {
+    const item = orgIaAlteracoes[parseInt(ch.dataset.idx, 10)];
+    if (!item) return;
+    const c = item.cliente;
+    const atualizado = {
+      ...c,
+      nome: item.novo.nome,
+      telefone: item.novo.telefone,
+      endereco: item.novo.endereco,
+      cidade: item.novo.cidade,
+      estado: item.novo.estado
+    };
+    if (atualizado.endereco !== c.endereco || normText(atualizado.cidade) !== normText(c.cidade)) {
+      delete atualizado.lat; delete atualizado.lng;
+    }
+    atualizados.push(atualizado);
+    const idx = clientes.findIndex(x => x.id === c.id);
+    if (idx !== -1) clientes[idx] = atualizado;
+  });
+
+  try {
+    await salvarEmLotesFirestore('clientes', atualizados);
+    showToast(`✅ ${atualizados.length} cadastro(s) organizado(s) com sucesso!`);
+    fecharModalOrganizarIa();
+    renderClientes();
+    verificarClienteExistenteOs();
+  } catch {
+    showToast('Erro ao salvar alterações no banco.', 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = '💾 Aplicar Selecionados';
+  }
 }
 
 // ================= EXCEL =================
@@ -2100,7 +2401,6 @@ async function confirmarSalvarRoteiroIa() {
   } catch { showToast('Erro ao salvar roteiro.', 'error'); }
   finally { btn.disabled = false; btn.textContent = '💾 Salvar Tudo na Agenda'; }
 }
-
 // ================= LISTA DE ESPERA / CHAMADOS =================
 function atualizarBadgeEspera() {
   const badge = document.getElementById('nav-espera-badge');

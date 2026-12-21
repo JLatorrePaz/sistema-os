@@ -299,12 +299,12 @@ body.dark .leaflet-popup-content-wrapper, body.dark .leaflet-popup-tip { backgro
 body.dark .leaflet-bar a { background: var(--win-bg); color: var(--text); border-color: var(--hi); }
 
 /* ================= MODAIS ================= */
-#agenda-modal, #gemini-modal, #campanha-modal, #bulk-ia-modal, #roteiro-ia-modal, #cliente-ficha-modal, #duplicados-modal {
+#agenda-modal, #gemini-modal, #campanha-modal, #bulk-ia-modal, #roteiro-ia-modal, #cliente-ficha-modal, #duplicados-modal, #organizar-ia-modal {
   display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 1000;
   padding: 0.75rem; overflow-y: auto; align-items: center; justify-content: center;
 }
-#agenda-modal.open, #gemini-modal.open, #campanha-modal.open, #bulk-ia-modal.open, #roteiro-ia-modal.open, #cliente-ficha-modal.open, #duplicados-modal.open { display: flex !important; }
-.ag-modal-box, .gem-modal-box, .camp-box, .bulk-box, #roteiro-ia-modal > div, .ficha-box, .dup-box {
+#agenda-modal.open, #gemini-modal.open, #campanha-modal.open, #bulk-ia-modal.open, #roteiro-ia-modal.open, #cliente-ficha-modal.open, #duplicados-modal.open, #organizar-ia-modal.open { display: flex !important; }
+.ag-modal-box, .gem-modal-box, .camp-box, .bulk-box, #roteiro-ia-modal > div, .ficha-box, .dup-box, .org-box {
   background: var(--win-bg); width: 100%; max-width: 650px; padding: 10px;
   border-top: 2px solid var(--hi); border-left: 2px solid var(--hi); border-right: 2px solid var(--lo); border-bottom: 2px solid var(--lo);
   box-shadow: inset 1px 1px 0 var(--hi-in), inset -1px -1px 0 var(--lo-in), 5px 5px 0 rgba(0,0,0,0.45);
@@ -314,15 +314,16 @@ body.dark .leaflet-bar a { background: var(--win-bg); color: var(--text); border
 .camp-box { max-width: 680px; }
 .bulk-box { max-width: 760px; }
 .dup-box { max-width: 860px; }
+.org-box { max-width: 920px; }
 .ficha-box { max-width: 960px; }
-.ag-modal-box .card-header, .gem-modal-box .card-header, .camp-box .card-header, .bulk-box .card-header, #roteiro-ia-modal .card-header, .ficha-box > .card-header, .dup-box > .card-header {
+.ag-modal-box .card-header, .gem-modal-box .card-header, .camp-box .card-header, .bulk-box .card-header, #roteiro-ia-modal .card-header, .ficha-box > .card-header, .dup-box > .card-header, .org-box > .card-header {
   background: linear-gradient(90deg, var(--title-bg) 0%, var(--title-bg-2) 100%);
   color: var(--title-text); padding: 5px 8px; margin: -8px -8px 10px; border-bottom: none; box-shadow: none;
 }
-.ag-modal-box .card-title, .gem-modal-box .card-title, .camp-box .card-title, .bulk-box .card-title, #roteiro-ia-modal .card-title, .ficha-box > .card-header .card-title, .dup-box > .card-header .card-title,
-.ag-modal-box .card-subtitle, .gem-modal-box .card-subtitle, .camp-box .card-subtitle, .bulk-box .card-subtitle, #roteiro-ia-modal .card-subtitle, .ficha-box > .card-header .card-subtitle, .dup-box > .card-header .card-subtitle { color: var(--title-text); }
+.ag-modal-box .card-title, .gem-modal-box .card-title, .camp-box .card-title, .bulk-box .card-title, #roteiro-ia-modal .card-title, .ficha-box > .card-header .card-title, .dup-box > .card-header .card-title, .org-box > .card-header .card-title,
+.ag-modal-box .card-subtitle, .gem-modal-box .card-subtitle, .camp-box .card-subtitle, .bulk-box .card-subtitle, #roteiro-ia-modal .card-subtitle, .ficha-box > .card-header .card-subtitle, .dup-box > .card-header .card-subtitle, .org-box > .card-header .card-subtitle { color: var(--title-text); }
 
-/* ================= DUPLICADOS ================= */
+/* ================= DUPLICADOS & ORGANIZAR IA ================= */
 .dup-summary-bar {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
   background: var(--win-alt); padding: 8px; margin-bottom: 8px;
@@ -350,6 +351,11 @@ body.dark .leaflet-bar a { background: var(--win-bg); color: var(--text); border
   background: var(--info-bg); border: 1px solid var(--primary); padding: 6px 8px;
   font-size: 12px; display: flex; flex-direction: column; gap: 4px;
 }
+.org-info-box {
+  background: var(--info-bg); border: 1px solid var(--primary); color: var(--text);
+  padding: 8px 10px; font-size: 12px; margin-bottom: 8px;
+}
+.org-table-wrap { max-height: 54vh; overflow-y: auto; }
 
 /* ================= FICHA DO CLIENTE ================= */
 .ficha-info-box {

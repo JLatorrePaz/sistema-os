@@ -491,6 +491,7 @@
           <div><h2 class="card-title">Clientes Cadastrados</h2><span class="card-subtitle" id="cli-count-label">0 clientes cadastrados — toque no nome ou em 👤 para abrir a ficha completa</span></div>
           <div class="btn-group">
             <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalDuplicados()">🔎 Ver Duplicados</button>
+            <button type="button" class="btn btn-ai btn-sm" onclick="abrirModalOrganizarIa()">🧹 Organizar c/ IA</button>
             <button type="button" class="btn btn-ai btn-sm" onclick="abrirModalCampanha()">📢 Campanha WhatsApp</button>
             <button type="button" class="btn btn-ai btn-sm" style="background:linear-gradient(135deg,#7c3aed 0%,#be185d 100%);" onclick="abrirModalBulkIa()">🤖 Atualizar c/ IA</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="baixarModeloExcel()">📄 Baixar Modelo</button>
@@ -667,7 +668,8 @@
             <h3 style="font-size:1rem; margin-bottom:0.5rem; color:var(--purple);">4. 👥 Clientes, Ficha &amp; Campanhas</h3>
             <ul style="padding-left:1.2rem; font-size:0.88rem; color:#334155; display:flex; flex-direction:column; gap:0.4rem;">
               <li><strong>👤 Ficha do Cliente:</strong> toque no nome ou em <strong>👤</strong> para ver gráficos, quantas vezes afiou/comprou, histórico completo e registrar reclamações/garantias.</li>
-              <li><strong>🔎 Ver Duplicados:</strong> localiza e mescla cadastros repetidos pelo mesmo CPF/CNPJ ou telefone.</li>
+              <li><strong>🔎 Ver Duplicados:</strong> localiza e mescla cadastros repetidos por CPF/CNPJ, telefone ou nomes parecidos.</li>
+              <li><strong>🧹 Organizar c/ IA:</strong> separa cidade/endereço/UF que ficaram grudados no nome, corrige acentos quebrados e limpa telefones.</li>
               <li><strong>📢 Campanha WhatsApp:</strong> escolha a cidade, escreva o aviso da viagem e envie pela esteira anti-ban com textos únicos por IA.</li>
               <li><strong>🤖 Atualizar c/ IA:</strong> cole anotações com CPFs/CNPJs para atualizar ou cadastrar novos clientes em lote.</li>
             </ul>
@@ -858,7 +860,7 @@
     <div class="card-header" style="margin-bottom:0.75rem;">
       <div>
         <h2 class="card-title">🔎 Verificar e Mesclar Clientes Duplicados</h2>
-        <span class="card-subtitle">Detecta cadastros repetidos por CPF/CNPJ ou Telefone (com ou sem 9º dígito, +55 e 0 no DDD)</span>
+        <span class="card-subtitle">Detecta cadastros repetidos por CPF/CNPJ, Telefone (com/sem 9º dígito, +55 e 0 no DDD) ou nomes parecidos</span>
       </div>
       <button type="button" class="btn btn-outline btn-sm" onclick="fecharModalDuplicados()">✕</button>
     </div>
@@ -873,12 +875,107 @@
           <input type="checkbox" id="dup-incluir-sem-ddd" checked onchange="renderModalDuplicados()" />
           <span>Incluir sem DDD</span>
         </label>
+        <label class="cli-save-check" style="margin-right:4px;" title="Agrupa também clientes com nomes muito parecidos (ex: 1 só com telefone e outro só com CPF/CNPJ, ou CPF vs CNPJ MEI)">
+          <input type="checkbox" id="dup-incluir-nomes" onchange="renderModalDuplicados()" />
+          <span>Incluir nomes parecidos</span>
+        </label>
         <button type="button" id="dup-btn-mesclar-seguros" class="btn btn-success btn-sm" style="display:none;" onclick="mesclarTodosSegurosDuplicados()">⚡ Mesclar Todos os Seguros</button>
         <button type="button" id="dup-btn-reset-ignorados" class="btn btn-outline btn-sm" style="display:none;" onclick="limparIgnoradosDuplicados()">↺ Ver Ignorados</button>
       </div>
     </div>
 
     <div id="dup-lista" class="dup-list"></div>
+  </div>
+</div>
+
+<!-- Modal Organizar e Limpar Cadastros com IA -->
+<div id="organizar-ia-modal">
+  <div class="org-box">
+    <div class="card-header" style="margin-bottom:0.75rem;">
+      <div>
+        <h2 class="card-title">🧹 Organizar Cadastros com IA</h2>
+        <span class="card-subtitle">Separa endereço/cidade/UF grudados no nome, corrige acentos quebrados e limpa telefones — mantendo o histórico</span>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" onclick="fecharModalOrganizarIa()">✕</button>
+    </div>
+
+    <div id="org-etapa-config" style="display:flex; flex-direction:column; gap:0.75rem;">
+      <div class="org-info-box">
+        <strong>Como funciona:</strong> a IA analisa seus clientes em lotes de até 25 por vez, separa o que está grudado no nome (sem inventar dados que não existem), corrige acentos bugados (ex.: <code>Criciãºma</code> → <code>Criciúma</code>) e formata telefones (ex.: <code>//5555...</code>, <code>051...</code>, <code>-51...</code>). Você confere <strong>Antes → Depois</strong> antes de salvar!
+      </div>
+
+      <div class="grid">
+        <div class="form-group">
+          <label for="org-filtro-tipo">Quais clientes analisar?</label>
+          <select id="org-filtro-tipo" onchange="atualizarContagemOrganizarIa()">
+            <option value="suspeitos">Somente os que precisam de limpeza (Recomendado)</option>
+            <option value="sem_cidade">Todos sem Cidade ou sem UF</option>
+            <option value="acentos">Somente acentos quebrados / telefone sujo</option>
+            <option value="todos">Todos os clientes</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="org-lote-qtd">Quantos processar nesta rodada?</label>
+          <select id="org-lote-qtd">
+            <option value="25">25 clientes (rápido)</option>
+            <option value="50" selected>50 clientes (recomendado)</option>
+            <option value="100">100 clientes</option>
+            <option value="200">200 clientes</option>
+            <option value="500">500 clientes</option>
+            <option value="0">Todos da lista filtrada</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="org-contagem-txt" style="font-size:12px; font-weight:700; color:var(--primary);"></div>
+
+      <div id="org-progress-wrap" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:700;">
+          <span id="org-progress-txt">Preparando...</span>
+          <span id="org-progress-pct">0%</span>
+        </div>
+        <div class="camp-progress-wrap"><div id="org-progress-bar" class="camp-progress-bar"></div></div>
+        <div style="display:flex; justify-content:flex-end;">
+          <button type="button" id="org-btn-parar" class="btn btn-outline btn-sm" onclick="pararOrganizarIa()">⏹ Parar e Ver Conferência</button>
+        </div>
+      </div>
+
+      <div class="btn-group" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-outline" onclick="fecharModalOrganizarIa()">Cancelar</button>
+        <button type="button" id="org-btn-iniciar" class="btn btn-ai" onclick="iniciarOrganizarIa()">✨ Analisar com IA</button>
+      </div>
+    </div>
+
+    <div id="org-etapa-revisao" style="display:none; flex-direction:column; gap:0.75rem;">
+      <div class="dup-summary-bar" style="margin-bottom:0;">
+        <div>
+          <strong id="org-revisao-resumo">0 sugestões</strong>
+          <div id="org-revisao-sub" style="font-size:11px; color:var(--muted);">Desmarque qualquer item que não quiser alterar</div>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-outline btn-sm" onclick="toggleTodosOrganizarIa()">Marcar / Desmarcar Todos</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="voltarConfigOrganizarIa()">↺ Nova Rodada</button>
+        </div>
+      </div>
+
+      <div class="table-wrapper org-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:34px; text-align:center;">Ok</th>
+              <th style="min-width:180px;">Cliente Atual</th>
+              <th>Alterações Sugeridas (Antes → Depois)</th>
+            </tr>
+          </thead>
+          <tbody id="org-revisao-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="btn-group" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-outline" onclick="fecharModalOrganizarIa()">Fechar</button>
+        <button type="button" id="org-btn-aplicar" class="btn btn-success" onclick="aplicarAlteracoesOrganizarIa()">💾 Aplicar Selecionados</button>
+      </div>
+    </div>
   </div>
 </div>
 
