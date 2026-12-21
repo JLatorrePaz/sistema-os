@@ -9,6 +9,8 @@ const NOMES_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julh
 const DIAS_SEMANA = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
 const PAGE_SIZE = 50;
 const GEMINI_CADEIA_MODELOS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'];
+const CARTO_TILES_LIGHT = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+const CARTO_TILES_DARK = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBcAO-bxcUZLUdUBdBVB3Q0wO7Wsxi1XfE",
@@ -48,7 +50,7 @@ let agMesAtual = new Date().getMonth(), agAnoAtual = new Date().getFullYear(), a
 let osNumeroSugerido = '', osClienteTravadoId = '', cnpjConsultadoCli = '', cnpjConsultadoOs = '';
 let gemHistorico = [], gemRespostasTexto = {}, gemOcupado = false;
 let campanhaFila = [], campanhaIndex = 0, campanhaContadorEnvios = 0, bulkIaAlteracoes = [], roteiroIaLista = [];
-let mapaCidadesCache = {}, leafletMap = null, mapaLayerCidades = null, mapaLayerClientes = null, mapaLayerProspects = null;
+let mapaCidadesCache = {}, leafletMap = null, mapaTileLayer = null, mapaLayerCidades = null, mapaLayerClientes = null, mapaLayerProspects = null;
 let mapaRegiaoSelecionada = '', mapaGeocodingAtivo = false, mapaPinandoRuas = false;
 let mapaProspects = [], mapaProspectsBuscando = false, mapaPinAtivoId = '';
 let mapaClienteMarkers = {}, mapaProspectMarkers = {};
@@ -87,6 +89,7 @@ function aplicarTema(escuro) {
   document.body.classList.toggle('dark', escuro);
   const btn = document.getElementById('btn-theme-toggle');
   if (btn) btn.textContent = escuro ? '☀️' : '🌙';
+  if (mapaTileLayer) mapaTileLayer.setUrl(escuro ? CARTO_TILES_DARK : CARTO_TILES_LIGHT);
 }
 function toggleDarkMode() {
   const escuro = !document.body.classList.contains('dark');
@@ -99,8 +102,21 @@ async function fetchComTimeout(url, options = {}, ms = 35000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   try { return await fetch(url, { ...options, signal: controller.signal }); }
-  catch (err) { if (err && err.name === 'AbortError') throw new Error('Tempo esgotado (35s). Verifique sua internet.'); throw err; }
+  catch (err) { if (err && err.name === 'AbortError') throw new Error('Tempo esgotado. Verifique sua internet.'); throw err; }
   finally { clearTimeout(timer); }
+}
+function primeiraRespostaValida(promises) {
+  return new Promise((resolve, reject) => {
+    let falhas = 0;
+    const total = promises.length;
+    if (!total) { reject(new Error('Sem servidores')); return; }
+    promises.forEach(p => {
+      Promise.resolve(p).then(resolve).catch(() => {
+        falhas++;
+        if (falhas === total) reject(new Error('Todos os servidores falharam'));
+      });
+    });
+  });
 }
 
 // ================= INSTAGRAM =================
@@ -1434,7 +1450,7 @@ async function confirmarSalvarRoteiroIa() {
   finally { btn.disabled = false; btn.textContent = '💾 Salvar Tudo na Agenda'; }
 }
 
-// ================= MAPA DETALHADO, LISTA LATERAL & PROSPECÇÃO ROXA =================
+// ================= MAPA RÁPIDO (CARTO + CANVAS + PROSPECÇÃO ROXA) =================
 function obterRegioesMapa() {
   const { mapId, mapCpf, mapNome } = calcularResumoClientes();
   const regioesMap = new Map();
@@ -1482,10 +1498,15 @@ function obterRegioesMapa() {
 function initMapaIfNeeded() {
   if (typeof L === 'undefined') return false;
   if (leafletMap) { leafletMap.invalidateSize(); return true; }
-  leafletMap = L.map('mapa-container').setView([-28.5, -51.5], 6);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap', maxZoom: 19
+  leafletMap = L.map('mapa-container', { preferCanvas: true }).setView([-28.5, -51.5], 6);
+  const dark = document.body.classList.contains('dark');
+  mapaTileLayer = L.tileLayer(dark ? CARTO_TILES_DARK : CARTO_TILES_LIGHT, {
+    subdomains: 'abcd',
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    maxZoom: 20
   }).addTo(leafletMap);
+  const pane = leafletMap.getPane('tilePane');
+  if (pane) pane.style.filter = 'none';
   mapaLayerCidades = L.layerGroup().addTo(leafletMap);
   mapaLayerClientes = L.layerGroup().addTo(leafletMap);
   mapaLayerProspects = L.layerGroup().addTo(leafletMap);
@@ -1525,7 +1546,9 @@ async function mapearNovasCidades(manual = false) {
   const stBar = document.getElementById('mapa-status-bar'), btn = document.getElementById('btn-mapa-sync');
 
   if (!faltantes.length) {
-    if (stBar) stBar.textContent = `✅ Todas as ${regioes.length} região(ões) já estão posicionadas no mapa.`;
+    if (stBar && !mapaRegiaoSelecionada && !mapaProspects.length) {
+      stBar.textContent = `✅ Todas as ${regioes.length} região(ões) prontas no mapa.`;
+    }
     if (manual) showToast('Todas as cidades já estão mapeadas!');
     return;
   }
@@ -1539,13 +1562,13 @@ async function mapearNovasCidades(manual = false) {
     if (stBar) stBar.textContent = `⏳ Localizando cidade (${i + 1}/${faltantes.length}): ${r.cidade}${r.estado ? ` - ${r.estado}` : ''}...`;
     const q = [r.cidade, r.estado, 'Brasil'].filter(Boolean).join(', ');
     try {
-      const res = await fetchComTimeout(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`, {}, 10000);
+      const res = await fetchComTimeout(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`, {}, 8000);
       if (res.ok) {
         const arr = await res.json();
         if (arr && arr[0]) {
           mapaCidadesCache[r.key] = { lat: parseFloat(arr[0].lat), lng: parseFloat(arr[0].lon), label: r.estado ? `${r.cidade} - ${r.estado}` : r.cidade };
           achou = true;
-          atualizarCamadasEListaMapa();
+          if ((i + 1) % 4 === 0) atualizarPinosMapa();
         }
       }
     } catch {}
@@ -1555,6 +1578,7 @@ async function mapearNovasCidades(manual = false) {
   if (achou) {
     localStorage.setItem(MAPA_CACHE_KEY, JSON.stringify(mapaCidadesCache));
     if (currentUser) userRef().collection('config').doc('mapa_cidades').set(mapaCidadesCache).catch(() => {});
+    atualizarCamadasEListaMapa();
   }
   if (stBar) stBar.textContent = `✅ Mapa atualizado (${Object.keys(mapaCidadesCache).length} cidade(s) em cache).`;
   if (btn) { btn.disabled = false; btn.textContent = '🔄 Mapear Cidades Novas'; }
@@ -1590,7 +1614,7 @@ function atualizarPinosMapa() {
       const diasTxt = r.dias === null ? 'Sem OS' : (r.dias === 0 ? 'Hoje' : `há ${r.dias}d`);
 
       const marker = L.circleMarker([coord.lat, coord.lng], {
-        radius: raio, color: '#000', weight: 2, fillColor: cor, fillOpacity: mapaRegiaoSelecionada ? 0.45 : 0.85
+        radius: raio, color: '#000', weight: 2, fillColor: cor, fillOpacity: mapaRegiaoSelecionada ? 0.4 : 0.85
       }).addTo(mapaLayerCidades);
 
       marker.bindTooltip(`${r.cidade} (${r.clientes.length}) • ${diasTxt}`, { direction: 'top', className: 'mapa-pin-label' });
@@ -1690,9 +1714,14 @@ function selecionarRegiaoMapa(cityKey, darZoom = true) {
 
   atualizarCamadasEListaMapa();
 
-  if (navigator.onLine) {
-    const semPin = r.clientes.map(x => x.cliente).filter(c => c.endereco && (typeof c.lat !== 'number' || typeof c.lng !== 'number'));
-    if (semPin.length) pincarRuasDaCidade(cityKey, false);
+  const semPin = r.clientes.map(x => x.cliente).filter(c => c.endereco && (typeof c.lat !== 'number' || typeof c.lng !== 'number'));
+  const stBar = document.getElementById('mapa-status-bar');
+  if (semPin.length > 0 && semPin.length <= 8 && navigator.onLine) {
+    pincarRuasDaCidade(cityKey, false);
+  } else if (semPin.length > 8 && stBar) {
+    stBar.textContent = `💡 ${r.cidade}: ${semPin.length} cliente(s) com endereço aguardando marcação — clique em "📍 Localizar Ruas" na lista ao lado.`;
+  } else if (stBar) {
+    stBar.textContent = `📍 ${r.cidade}: exibindo ${r.clientes.filter(x => typeof x.cliente.lat === 'number').length}/${r.clientes.length} pino(s) no mapa.`;
   }
 }
 
@@ -1701,6 +1730,7 @@ function voltarVisaoGeralMapa() {
   mapaPinAtivoId = '';
   document.getElementById('mapa-busca').value = '';
   document.getElementById('btn-mapa-voltar').style.display = 'none';
+  document.getElementById('mapa-status-bar').textContent = '';
   atualizarCamadasEListaMapa();
   if (leafletMap) {
     const regioes = obterRegioesMapa();
@@ -1797,8 +1827,8 @@ function renderListaLateralMapa() {
     acoesEl.innerHTML = '';
 
     const html = [
-      ...cliEnc.slice(0, 45).map(renderCardClienteLateral),
-      ...proEnc.slice(0, 45).map(renderCardProspectLateral)
+      ...cliEnc.slice(0, 50).map(renderCardClienteLateral),
+      ...proEnc.slice(0, 50).map(renderCardProspectLateral)
     ].join('');
     listaEl.innerHTML = html || `<div class="empty-state">Nenhum resultado encontrado para essa busca.</div>`;
     return;
@@ -1819,8 +1849,8 @@ function renderListaLateralMapa() {
     `;
 
     const html = [
-      ...cliFiltrados.map(renderCardClienteLateral),
-      ...prosFiltrados.map(renderCardProspectLateral)
+      ...cliFiltrados.slice(0, 70).map(renderCardClienteLateral),
+      ...prosFiltrados.slice(0, 70).map(renderCardProspectLateral)
     ].join('');
     listaEl.innerHTML = html || `<div class="empty-state">Nenhum item para exibir com o filtro atual.</div>`;
     return;
@@ -1830,7 +1860,7 @@ function renderListaLateralMapa() {
     tituloEl.textContent = `🟣 Novos Locais na Área (${mapaProspects.length})`;
     subEl.textContent = mapaProspects.length ? 'Toque em + Cadastrar para salvar no sistema' : 'Use o botão "🟣 Buscar Novos nesta Área" acima';
     acoesEl.innerHTML = '';
-    listaEl.innerHTML = mapaProspects.length ? mapaProspects.map(renderCardProspectLateral).join('') : `<div class="empty-state">Dê zoom numa cidade e clique em <strong>🟣 Buscar Novos nesta Área</strong>.</div>`;
+    listaEl.innerHTML = mapaProspects.length ? mapaProspects.slice(0, 80).map(renderCardProspectLateral).join('') : `<div class="empty-state">Dê zoom numa cidade e clique em <strong>🟣 Buscar Novos nesta Área</strong>.</div>`;
     return;
   }
 
@@ -1858,7 +1888,7 @@ function renderListaLateralMapa() {
     </div>`;
   }).join('');
 
-  const htmlPros = prosGeral.map(renderCardProspectLateral).join('');
+  const htmlPros = prosGeral.slice(0, 60).map(renderCardProspectLateral).join('');
   listaEl.innerHTML = (htmlPros + htmlCidades) || `<div class="empty-state">Nenhuma região ou cliente com cidade cadastrada.</div>`;
 }
 
@@ -1892,18 +1922,18 @@ async function pincarRuasDaCidade(cityKey, manual = false) {
   const atualizados = [];
 
   for (let i = 0; i < pendentes.length; i++) {
-    if (mapaRegiaoSelecionada !== cityKey && !manual) break;
+    if (mapaRegiaoSelecionada !== cityKey) break;
     const c = pendentes[i];
     if (stBar) stBar.textContent = `📍 Localizando endereço (${i + 1}/${pendentes.length}): ${c.nome || c.endereco}...`;
     const q = [c.endereco, c.cidade, c.estado, 'Brasil'].filter(Boolean).join(', ');
     try {
-      const res = await fetchComTimeout(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`, {}, 10000);
+      const res = await fetchComTimeout(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`, {}, 8000);
       if (res.ok) {
         const arr = await res.json();
         if (arr && arr[0]) {
           c.lat = parseFloat(arr[0].lat); c.lng = parseFloat(arr[0].lon);
           atualizados.push(c);
-          atualizarCamadasEListaMapa();
+          if ((i + 1) % 3 === 0) atualizarPinosMapa();
         }
       }
     } catch {}
@@ -1912,11 +1942,12 @@ async function pincarRuasDaCidade(cityKey, manual = false) {
 
   if (atualizados.length) {
     await salvarEmLotesFirestore('clientes', atualizados);
+    atualizarCamadasEListaMapa();
     if (manual) showToast(`📍 ${atualizados.length} endereço(s) localizado(s) no mapa!`);
   } else if (manual) {
     showToast('Não foi possível encontrar os endereços exatos dessas ruas.', 'warn');
   }
-  if (stBar) stBar.textContent = `✅ ${r.cidade}: ${r.clientes.filter(x => typeof x.cliente.lat === 'number').length}/${r.clientes.length} cliente(s) pinçado(s) no mapa.`;
+  if (stBar) stBar.textContent = `✅ ${r.cidade}: ${r.clientes.filter(x => typeof x.cliente.lat === 'number').length}/${r.clientes.length} pino(s) marcado(s) no mapa.`;
   if (btn) { btn.disabled = false; btn.textContent = '📍 Localizar Ruas'; }
   mapaPinandoRuas = false;
 }
@@ -1937,7 +1968,7 @@ async function focarOuPincarClienteMapa(cliId) {
   if (stBar) stBar.textContent = `📍 Localizando ${c.nome || c.endereco}...`;
   const q = [c.endereco, c.cidade, c.estado, 'Brasil'].filter(Boolean).join(', ');
   try {
-    const res = await fetchComTimeout(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`, {}, 10000);
+    const res = await fetchComTimeout(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`, {}, 8000);
     if (res.ok) {
       const arr = await res.json();
       if (arr && arr[0]) {
@@ -1982,7 +2013,7 @@ function abrirCampanhaDaCidade(cityKey) {
   if (sel) { sel.value = cityKey; atualizarListaClientesCampanha(); }
 }
 
-// ================= PROSPECÇÃO ROXA (OPENSTREETMAP OVERPASS) =================
+// ================= PROSPECÇÃO ROXA (OVERPASS PARALELO + PHOTON FALLBACK) =================
 function ehEstabelecimentoJaCliente(nomeEst, telEst, latEst, lngEst, cidEst) {
   const nEst = normText(nomeEst);
   const telDig = onlyDigits(telEst);
@@ -2013,6 +2044,54 @@ function classificarTipoOsm(tags) {
   return { cat: 'salao', label: 'Salão / Beleza' };
 }
 
+async function consultarOverpassEndpoint(endpoint, ql) {
+  const res = await fetchComTimeout(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+    body: `data=${encodeURIComponent(ql)}`
+  }, 12000);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const json = await res.json();
+  if (!json || !Array.isArray(json.elements)) throw new Error('JSON inválido');
+  return json.elements;
+}
+
+async function buscarViaPhotonFallback(cat, termo, latCentro, lngCentro) {
+  const consultas = termo
+    ? [termo]
+    : (cat === 'barbearia' ? ['barbearia'] : (cat === 'salao' ? ['salao de beleza'] : (cat === 'pet' ? ['pet shop', 'banho e tosa'] : ['barbearia', 'salao de beleza', 'pet shop'])));
+  const todos = [];
+  await Promise.allSettled(consultas.map(async (q) => {
+    const res = await fetchComTimeout(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${latCentro.toFixed(5)}&lon=${lngCentro.toFixed(5)}&limit=35`, {}, 8000);
+    if (!res.ok) return;
+    const json = await res.json().catch(() => null);
+    if (!json || !Array.isArray(json.features)) return;
+    json.features.forEach(f => {
+      const p = f.properties || {}, coords = f.geometry?.coordinates || [];
+      if (coords.length < 2 || !p.name) return;
+      const lng = coords[0], lat = coords[1];
+      if (distanciaMetros(latCentro, lngCentro, lat, lng) > 15000) return;
+      todos.push({
+        type: p.osm_type || 'node',
+        id: p.osm_id || uid(),
+        lat, lon: lng,
+        tags: {
+          name: p.name,
+          shop: p.osm_key === 'shop' ? p.osm_value : '',
+          craft: p.osm_key === 'craft' ? p.osm_value : '',
+          amenity: p.osm_key === 'amenity' ? p.osm_value : '',
+          'addr:street': p.street || '',
+          'addr:housenumber': p.housenumber || '',
+          'addr:suburb': p.district || '',
+          'addr:city': p.city || '',
+          'addr:state': p.state || ''
+        }
+      });
+    });
+  }));
+  return todos;
+}
+
 async function buscarProspectsMapa() {
   if (mapaProspectsBuscando) return;
   if (!navigator.onLine) { showToast('Conecte-se à internet para buscar estabelecimentos.', 'error'); return; }
@@ -2037,51 +2116,45 @@ async function buscarProspectsMapa() {
 
   const partesQuery = [];
   if (cat === 'todos') {
-    partesQuery.push(`nwr["shop"~"^(hairdresser|barber|beauty|pet|pet_grooming)$"];`);
-    partesQuery.push(`nwr["craft"="barber"];`);
-    partesQuery.push(`nwr["amenity"="veterinary"];`);
+    partesQuery.push(`nw["shop"~"^(hairdresser|barber|beauty|pet|pet_grooming)$"];`);
+    partesQuery.push(`nw["craft"="barber"];`);
+    partesQuery.push(`nw["amenity"="veterinary"];`);
   } else if (cat === 'barbearia') {
-    partesQuery.push(`nwr["shop"~"^(hairdresser|barber)$"];`);
-    partesQuery.push(`nwr["craft"="barber"];`);
+    partesQuery.push(`nw["shop"~"^(hairdresser|barber)$"];`);
+    partesQuery.push(`nw["craft"="barber"];`);
   } else if (cat === 'salao') {
-    partesQuery.push(`nwr["shop"~"^(hairdresser|beauty)$"];`);
+    partesQuery.push(`nw["shop"~"^(hairdresser|beauty)$"];`);
   } else if (cat === 'pet') {
-    partesQuery.push(`nwr["shop"~"^(pet|pet_grooming)$"];`);
-    partesQuery.push(`nwr["amenity"="veterinary"];`);
+    partesQuery.push(`nw["shop"~"^(pet|pet_grooming)$"];`);
+    partesQuery.push(`nw["amenity"="veterinary"];`);
   }
-  const ql = `[out:json][timeout:20][bbox:${bbox}];(${partesQuery.join('')});out center 200;`;
+  const ql = `[out:json][timeout:12][bbox:${bbox}];(${partesQuery.join('')});out center 180;`;
 
   const btn = document.getElementById('btn-mapa-buscar-novos'), stBar = document.getElementById('mapa-status-bar');
   mapaProspectsBuscando = true;
   btn.disabled = true; btn.textContent = '🟣 Buscando...';
-  if (stBar) stBar.textContent = '🟣 Buscando barbearias, salões e pet shops na área visível do mapa...';
+  if (stBar) stBar.textContent = '🟣 Consultando mapa rápido (Overpass + Photon)...';
 
-  let data = null;
+  let elements = null;
   const endpoints = [
-    'https://overpass-api.de/api/interpreter',
     'https://overpass.private.coffee/api/interpreter',
+    'https://overpass-api.de/api/interpreter',
     'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
   ];
-  for (const endpoint of endpoints) {
+  try {
+    elements = await primeiraRespostaValida(endpoints.map(ep => consultarOverpassEndpoint(ep, ql)));
+  } catch {
     try {
-      const res = await fetchComTimeout(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-        body: `data=${encodeURIComponent(ql)}`
-      }, 22000);
-      if (res.ok) {
-        const json = await res.json().catch(() => null);
-        if (json && Array.isArray(json.elements)) { data = json; break; }
-      }
-    } catch {}
+      elements = await buscarViaPhotonFallback(cat, termo, c.lat, c.lng);
+    } catch { elements = null; }
   }
 
   mapaProspectsBuscando = false;
   btn.disabled = false; btn.textContent = '🟣 Buscar Novos nesta Área';
 
-  if (!data || !Array.isArray(data.elements)) {
-    showToast('Serviço de busca do mapa ocupado. Tente novamente em instantes ou use o botão Google Maps.', 'error');
-    if (stBar) stBar.textContent = '⚠️ Não foi possível consultar o OpenStreetMap agora.';
+  if (!elements || !Array.isArray(elements)) {
+    showToast('Não foi possível consultar o mapa agora. Tente novamente ou use o botão Google Maps.', 'error');
+    if (stBar) stBar.textContent = '⚠️ Servidores de busca indisponíveis no momento.';
     return;
   }
 
@@ -2091,7 +2164,7 @@ async function buscarProspectsMapa() {
   const novosLista = [];
   let jaClientesCount = 0;
 
-  data.elements.forEach(el => {
+  elements.forEach(el => {
     const tags = el.tags || {};
     const nome = String(tags.name || tags.brand || tags.operator || '').trim();
     const lat = el.lat ?? el.center?.lat;
