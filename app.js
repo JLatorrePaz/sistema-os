@@ -54,6 +54,7 @@ let orgIaAlteracoes = [], orgIaParar = false, orgIaRodando = false, orgJaAnalisa
 let mapaCidadesCache = {}, leafletMap = null, mapaTileLayer = null, mapaLayerCidades = null, mapaLayerClientes = null, mapaLayerProspects = null;
 let mapaRegiaoSelecionada = '', mapaGeocodingAtivo = false, mapaPinandoRuas = false;
 let mapaProspects = [], mapaProspectsBuscando = false, mapaPinAtivoId = '';
+let mapaRotaSel = [];
 let mapaClienteMarkers = {}, mapaProspectMarkers = {};
 let fichaClienteAtualId = '', espCidadeFiltro = '';
 const chartInstances = { diario: null, semanal: null, mensal: null, anual: null, status: null, fichaEvolucao: null, fichaDivisao: null };
@@ -2960,6 +2961,7 @@ function atualizarPinosMapa() {
           <button class="btn btn-primary btn-sm" onclick="abrirFichaCliente('${c.id}')">👤 Ficha</button>
           <button class="btn btn-success btn-sm" onclick="abrirWhatsAppCliente('${c.id}')">💬 Whats</button>
           <button class="btn btn-outline btn-sm" onclick="abrirGpsCliente('${c.id}')">📍 GPS</button>
+	  <button class="btn ${mapaRotaSel.includes('cli:' + c.id) ? 'btn-success' : 'btn-outline'} btn-sm" onclick="toggleRotaPopupMapa('cli:${c.id}', this)">${mapaRotaSel.includes('cli:' + c.id) ? '✓ Na Rota' : '+ Rota'}</button>
           <button class="btn btn-primary btn-sm" onclick="gerarOsDoMapa('${c.id}')">🛠️ OS</button>
         </div>
       `);
@@ -2986,6 +2988,7 @@ function atualizarPinosMapa() {
           <button class="btn btn-ai btn-sm" onclick="cadastrarProspectNoSistema('${p.id}', this)">+ Cadastrar Cliente</button>
           <button class="btn btn-outline btn-sm" onclick="abrirBuscaGoogleProspect('${p.id}')">🔎 Tel/Insta</button>
           <button class="btn btn-outline btn-sm" onclick="abrirGpsProspect('${p.id}')">📍 GPS</button>
+	  <button class="btn ${mapaRotaSel.includes('pro:' + p.id) ? 'btn-success' : 'btn-outline'} btn-sm" onclick="toggleRotaPopupMapa('pro:${p.id}', this)">${mapaRotaSel.includes('pro:' + p.id) ? '✓ Na Rota' : '+ Rota'}</button>
         </div>
       `);
       pm.on('click', () => destacarItemLateral(`pro-${p.id}`));
@@ -3052,12 +3055,21 @@ function renderCardClienteLateral(item) {
   const hasTel = onlyDigits(c.telefone).length >= 10;
   const temPin = typeof c.lat === 'number' && typeof c.lng === 'number';
   const ativoCls = mapaPinAtivoId === `cli-${c.id}` ? 'ativo' : '';
+  const chave = `cli:${c.id}`;
+  const idxRota = mapaRotaSel.indexOf(chave);
+  const naRota = idxRota !== -1;
 
-  return `<div id="side-item-cli-${c.id}" class="mapa-side-item ${cor} ${ativoCls}">
+  return `<div id="side-item-cli-${c.id}" class="mapa-side-item ${cor} ${ativoCls} ${naRota ? 'na-rota' : ''}">
     <div class="mapa-side-row">
-      <div>
-        <strong class="cli-name-link" onclick="abrirFichaCliente('${c.id}')" title="Abrir Ficha do Cliente">${escapeHtml(c.nome) || '(Sem nome)'}</strong>
-        ${c.instagram ? `<div>${renderInstagramBadge(c.instagram)}</div>` : ''}
+      <div style="display:flex; align-items:flex-start; gap:6px; min-width:0;">
+        <label class="mapa-rota-check-wrap" title="Marcar para montar rota no Google Maps">
+          <input type="checkbox" ${naRota ? 'checked' : ''} onchange="toggleItemRotaMapa('${chave}')" />
+          ${naRota ? `<span class="mapa-rota-ordem-badge">${idxRota + 1}</span>` : ''}
+        </label>
+        <div style="min-width:0;">
+          <strong class="cli-name-link" onclick="abrirFichaCliente('${c.id}')" title="Abrir Ficha do Cliente">${escapeHtml(c.nome) || '(Sem nome)'}</strong>
+          ${c.instagram ? `<div>${renderInstagramBadge(c.instagram)}</div>` : ''}
+        </div>
       </div>
       <span class="badge ${badgeCor}">${ultTxt}</span>
     </div>
@@ -3077,11 +3089,21 @@ function renderCardClienteLateral(item) {
 
 function renderCardProspectLateral(p) {
   const ativoCls = mapaPinAtivoId === `pro-${p.id}` ? 'ativo' : '';
-  return `<div id="side-item-pro-${p.id}" class="mapa-side-item roxo ${ativoCls}">
+  const chave = `pro:${p.id}`;
+  const idxRota = mapaRotaSel.indexOf(chave);
+  const naRota = idxRota !== -1;
+
+  return `<div id="side-item-pro-${p.id}" class="mapa-side-item roxo ${ativoCls} ${naRota ? 'na-rota' : ''}">
     <div class="mapa-side-row">
-      <div>
-        <strong class="prospect-title">🟣 ${escapeHtml(p.nome)}</strong>
-        ${p.instagram ? `<div>${renderInstagramBadge(p.instagram)}</div>` : ''}
+      <div style="display:flex; align-items:flex-start; gap:6px; min-width:0;">
+        <label class="mapa-rota-check-wrap" title="Marcar para montar rota no Google Maps">
+          <input type="checkbox" ${naRota ? 'checked' : ''} onchange="toggleItemRotaMapa('${chave}')" />
+          ${naRota ? `<span class="mapa-rota-ordem-badge">${idxRota + 1}</span>` : ''}
+        </label>
+        <div style="min-width:0;">
+          <strong class="prospect-title">🟣 ${escapeHtml(p.nome)}</strong>
+          ${p.instagram ? `<div>${renderInstagramBadge(p.instagram)}</div>` : ''}
+        </div>
       </div>
       <span class="badge badge-roxo">${escapeHtml(p.tipoLabel)}</span>
     </div>
@@ -3098,6 +3120,8 @@ function renderCardProspectLateral(p) {
 }
 
 function renderListaLateralMapa() {
+  renderBarraRotaMapa();
+
   const tituloEl = document.getElementById('mapa-side-titulo');
   const subEl = document.getElementById('mapa-side-sub');
   const acoesEl = document.getElementById('mapa-side-acoes');
@@ -3189,6 +3213,128 @@ function renderListaLateralMapa() {
 
   const htmlPros = prosGeral.slice(0, 60).map(renderCardProspectLateral).join('');
   listaEl.innerHTML = (htmlPros + htmlCidades) || `<div class="empty-state">Nenhuma região ou cliente com cidade cadastrada.</div>`;
+}
+
+function obterItemRotaMapa(chave) {
+  const [tipo, id] = String(chave || '').split(':');
+  if (tipo === 'cli') {
+    const c = clientes.find(x => x.id === id);
+    if (!c) return null;
+    const temCoord = typeof c.lat === 'number' && typeof c.lng === 'number';
+    const query = temCoord
+      ? `${c.lat.toFixed(6)},${c.lng.toFixed(6)}`
+      : ([c.endereco, c.cidade, c.estado].filter(Boolean).join(', ') || c.nome || '');
+    if (!query) return null;
+    return { chave, tipo, id, nome: c.nome || 'Cliente', query, lat: temCoord ? c.lat : null, lng: temCoord ? c.lng : null };
+  }
+  if (tipo === 'pro') {
+    const p = mapaProspects.find(x => x.id === id);
+    if (!p) return null;
+    return { chave, tipo, id, nome: p.nome || 'Novo Local', query: `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`, lat: p.lat, lng: p.lng };
+  }
+  return null;
+}
+
+function toggleItemRotaMapa(chave) {
+  const idx = mapaRotaSel.indexOf(chave);
+  if (idx !== -1) mapaRotaSel.splice(idx, 1);
+  else mapaRotaSel.push(chave);
+
+  const listaEl = document.getElementById('mapa-side-lista');
+  const prevScroll = listaEl ? listaEl.scrollTop : 0;
+  renderListaLateralMapa();
+  if (listaEl) listaEl.scrollTop = prevScroll;
+}
+
+function toggleRotaPopupMapa(chave, btnEl) {
+  toggleItemRotaMapa(chave);
+  if (!btnEl) return;
+  const naRota = mapaRotaSel.includes(chave);
+  btnEl.className = `btn ${naRota ? 'btn-success' : 'btn-outline'} btn-sm`;
+  btnEl.textContent = naRota ? '✓ Na Rota' : '+ Rota';
+}
+
+function limparRotaMapa() {
+  mapaRotaSel = [];
+  renderListaLateralMapa();
+}
+
+function ordenarRotaPorProximidade() {
+  const validos = mapaRotaSel.map(obterItemRotaMapa).filter(Boolean);
+  const comCoord = validos.filter(it => it.lat !== null && it.lng !== null);
+  const semCoord = validos.filter(it => it.lat === null || it.lng === null);
+  if (comCoord.length < 2) { showToast('Marque ao menos 2 locais com pino no mapa para ordenar.', 'warn'); return; }
+
+  const ordenados = [comCoord.shift()];
+  while (comCoord.length) {
+    const ult = ordenados[ordenados.length - 1];
+    let melhorIdx = 0, menorDist = Infinity;
+    for (let i = 0; i < comCoord.length; i++) {
+      const d = distanciaMetros(ult.lat, ult.lng, comCoord[i].lat, comCoord[i].lng);
+      if (d < menorDist) { menorDist = d; melhorIdx = i; }
+    }
+    ordenados.push(comCoord.splice(melhorIdx, 1)[0]);
+  }
+  mapaRotaSel = [...ordenados, ...semCoord].map(it => it.chave);
+  renderListaLateralMapa();
+  showToast('⚡ Rota ordenada por proximidade a partir da parada 1!');
+}
+
+function montarUrlGoogleMapsRota(itens) {
+  if (!itens.length) return '';
+  const dest = encodeURIComponent(itens[itens.length - 1].query);
+  if (itens.length === 1) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=driving`;
+  }
+  const wp = itens.slice(0, -1).map(it => encodeURIComponent(it.query)).join('|');
+  return `https://www.google.com/maps/dir/?api=1&destination=${dest}&waypoints=${wp}&travelmode=driving`;
+}
+
+function abrirRotaGoogleMaps(inicio = 0, fim = null) {
+  const validos = mapaRotaSel.map(obterItemRotaMapa).filter(Boolean);
+  if (!validos.length) { showToast('Selecione pelo menos 1 local para montar a rota.', 'warn'); return; }
+  const trecho = (fim !== null ? validos.slice(inicio, fim) : validos.slice(inicio)).slice(0, 10);
+  const url = montarUrlGoogleMapsRota(trecho);
+  if (!url) return;
+  window.open(url, '_blank');
+}
+
+function renderBarraRotaMapa() {
+  const bar = document.getElementById('mapa-rota-bar');
+  if (!bar) return;
+  const validos = mapaRotaSel.map(obterItemRotaMapa).filter(Boolean);
+  mapaRotaSel = validos.map(it => it.chave);
+
+  if (!validos.length) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+  bar.style.display = 'flex';
+
+  const comCoord = validos.filter(it => it.lat !== null && it.lng !== null).length;
+  const previewTxt = validos.slice(0, 8).map((it, i) => `${i + 1}.${it.nome.split(/[\s\/\-]/)[0]}`).join(' → ') + (validos.length > 8 ? ' ...' : '');
+
+  let btnsRota = '';
+  if (validos.length <= 10) {
+    btnsRota = `<button type="button" class="btn btn-success btn-sm" onclick="abrirRotaGoogleMaps(0, ${validos.length})">🧭 Abrir Rota no Maps (${validos.length})</button>`;
+  } else {
+    const partes = [];
+    for (let i = 0; i < validos.length; i += 10) {
+      const f = Math.min(i + 10, validos.length);
+      partes.push(`<button type="button" class="btn btn-success btn-sm" onclick="abrirRotaGoogleMaps(${i}, ${f})">🧭 Parte ${partes.length + 1} (${i + 1}–${f})</button>`);
+    }
+    btnsRota = partes.join(' ');
+  }
+
+  bar.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+      <strong>🗺️ ${validos.length} selecionado(s) para rota</strong>
+      <button type="button" class="btn btn-outline btn-sm" onclick="limparRotaMapa()">✕ Limpar</button>
+    </div>
+    <div class="mapa-rota-preview" title="${escapeHtml(validos.map((v, i) => `${i + 1}. ${v.nome}`).join('\n'))}">${escapeHtml(previewTxt)}</div>
+    <div class="btn-group">
+      ${btnsRota}
+      ${comCoord >= 2 ? `<button type="button" class="btn btn-outline btn-sm" onclick="ordenarRotaPorProximidade()" title="Reordenar as paradas pelo caminho mais próximo">⚡ Ordenar perto</button>` : ''}
+    </div>
+    ${validos.length > 10 ? `<div style="font-size:10px; color:var(--warning); font-weight:700;">O Google Maps aceita até 10 paradas por link — dividido em trechos acima.</div>` : ''}
+  `;
 }
 
 function renderListaMapaBusca() {
@@ -3527,6 +3673,7 @@ async function buscarProspectsMapa() {
 
 function limparProspectsMapa() {
   mapaProspects = [];
+  mapaRotaSel = mapaRotaSel.filter(k => !k.startsWith('pro:'));
   document.getElementById('btn-mapa-limpar-novos').style.display = 'none';
   if (document.getElementById('mapa-filtro-camada').value === 'prospects') {
     document.getElementById('mapa-filtro-camada').value = 'tudo';

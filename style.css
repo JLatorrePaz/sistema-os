@@ -456,3 +456,22 @@ body.dark .espera-chip.active { background: #14532d; color: #eaffef; }
 .cal-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-badge-more { opacity: 0.85; font-size: 9px; }
 @media (max-width: 540px) { .cal-badge { font-size: 8.5px; padding: 0 3px; } }
+/* ================= MONTADOR DE ROTA (MAPA) ================= */
+.mapa-rota-bar {
+  margin-top: 6px; padding: 6px 8px; background: var(--info-bg);
+  border: 2px solid var(--primary); display: flex; flex-direction: column; gap: 5px; font-size: 11px;
+}
+.mapa-rota-preview {
+  color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mapa-rota-check-wrap {
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer; flex-shrink: 0; margin-top: 1px;
+}
+.mapa-rota-ordem-badge {
+  display: inline-block; padding: 0 5px; font-family: var(--font-num); font-size: 10px;
+  font-weight: 700; background: var(--success); color: #fff; border: 1px solid #000;
+}
+.mapa-side-item.na-rota {
+  border-left-color: var(--success) !important; background: var(--rec-bg) !important;
+  outline: 2px solid var(--success); outline-offset: -2px;
+}
