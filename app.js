@@ -89,7 +89,6 @@ function aplicarTema(escuro) {
   document.body.classList.toggle('dark', escuro);
   const btn = document.getElementById('btn-theme-toggle');
   if (btn) btn.textContent = escuro ? '☀️' : '🌙';
-  if (mapaTileLayer) mapaTileLayer.setUrl(escuro ? CARTO_TILES_DARK : CARTO_TILES_LIGHT);
 }
 function toggleDarkMode() {
   const escuro = !document.body.classList.contains('dark');
@@ -1499,14 +1498,10 @@ function initMapaIfNeeded() {
   if (typeof L === 'undefined') return false;
   if (leafletMap) { leafletMap.invalidateSize(); return true; }
   leafletMap = L.map('mapa-container', { preferCanvas: true }).setView([-28.5, -51.5], 6);
-  const dark = document.body.classList.contains('dark');
-  mapaTileLayer = L.tileLayer(dark ? CARTO_TILES_DARK : CARTO_TILES_LIGHT, {
-    subdomains: 'abcd',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
-    maxZoom: 20
+  mapaTileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap',
+    maxZoom: 19
   }).addTo(leafletMap);
-  const pane = leafletMap.getPane('tilePane');
-  if (pane) pane.style.filter = 'none';
   mapaLayerCidades = L.layerGroup().addTo(leafletMap);
   mapaLayerClientes = L.layerGroup().addTo(leafletMap);
   mapaLayerProspects = L.layerGroup().addTo(leafletMap);
