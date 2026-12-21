@@ -25,7 +25,7 @@ body.dark {
 * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0 !important; }
 body { font-family: var(--font-ui); background: var(--desktop); color: var(--text); line-height: 1.4; font-size: 13px; min-height: 100vh; }
 
-/* Login */
+/* ================= LOGIN ================= */
 #auth-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1rem; background: var(--desktop); }
 .auth-card {
   background: var(--win-bg); width: 100%; max-width: 410px; padding: 1rem;
@@ -50,7 +50,7 @@ body { font-family: var(--font-ui); background: var(--desktop); color: var(--tex
 .pass-wrapper input { padding-right: 2.5rem; }
 .toggle-pass-btn { position: absolute; right: 4px; background: var(--win-bg); border-top: 1px solid var(--hi); border-left: 1px solid var(--hi); border-right: 1px solid var(--lo); border-bottom: 1px solid var(--lo); cursor: pointer; font-size: 13px; padding: 2px 5px; line-height: 1; color: var(--text); }
 
-/* Header & Abas */
+/* ================= HEADER & ABAS ================= */
 header {
   max-width: 1180px; margin: 0.65rem auto 0; background: var(--win-bg); padding: 3px 3px 0;
   border-top: 2px solid var(--hi); border-left: 2px solid var(--hi); border-right: 2px solid var(--lo);
@@ -58,7 +58,7 @@ header {
 }
 .header-inner { display: flex; flex-direction: column; }
 .header-top { background: linear-gradient(90deg, var(--title-bg) 0%, var(--title-bg-2) 100%); color: var(--title-text); padding: 5px 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
-.brand { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+.brand { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.2px; }
 .user-bar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 11px; color: var(--title-text); }
 header .btn-outline { background: var(--win-bg) !important; color: var(--text) !important; border-top: 2px solid var(--hi) !important; border-left: 2px solid var(--hi) !important; border-right: 2px solid var(--lo) !important; border-bottom: 2px solid var(--lo) !important; }
 .cloud-pill { padding: 2px 7px; font-weight: 700; font-size: 11px; background: var(--surface); border-top: 1px solid var(--lo-in); border-left: 1px solid var(--lo-in); border-right: 1px solid var(--hi); border-bottom: 1px solid var(--hi); }
@@ -77,7 +77,7 @@ body.dark .cloud-pill.syncing { color: #66ccff; }
 .nav-btn:hover { color: var(--text); background: var(--win-bg); }
 .nav-btn.active { background: var(--win-bg); color: var(--text); padding-top: 8px; padding-bottom: 8px; margin-top: -2px; border-bottom: 2px solid var(--win-bg); z-index: 3; }
 
-/* Corpo Principal & Painéis */
+/* ================= CORPO PRINCIPAL & PAINÉIS ================= */
 main {
   max-width: 1180px; margin: 0 auto 1.5rem; padding: 10px; background: var(--win-bg);
   border-top: 2px solid var(--hi); border-left: 2px solid var(--hi);
@@ -92,7 +92,7 @@ main {
 .card-title { font-size: 13px; font-weight: 700; color: var(--text); text-transform: uppercase; letter-spacing: 0.3px; }
 .card-subtitle { font-size: 11px; color: var(--muted); font-weight: 400; display: block; }
 
-/* Relatórios */
+/* ================= RELATÓRIOS & KPIs ================= */
 .rel-mode-tabs { display: flex; flex-wrap: wrap; gap: 4px; background: var(--win-alt); padding: 4px; margin-bottom: 10px; border-top: 1px solid var(--lo-in); border-left: 1px solid var(--lo-in); border-right: 1px solid var(--hi); border-bottom: 1px solid var(--hi); }
 .rel-mode-btn { flex: 1; min-width: 145px; font-family: var(--font-ui); background: var(--win-bg); color: var(--muted); padding: 6px 8px; font-weight: 700; font-size: 12px; cursor: pointer; border-top: 2px solid var(--hi); border-left: 2px solid var(--hi); border-right: 2px solid var(--lo); border-bottom: 2px solid var(--lo); }
 .rel-mode-btn.active { background: var(--surface); color: var(--text); border-top-color: var(--lo); border-left-color: var(--lo); border-right-color: var(--hi); border-bottom-color: var(--hi); outline: 1px dotted var(--text); outline-offset: -3px; }
@@ -110,7 +110,7 @@ main {
 @media (max-width: 540px) { .charts-grid { grid-template-columns: 1fr; } }
 .chart-box { position: relative; height: 260px; width: 100%; background: var(--surface); padding: 6px; border-top: 1px solid var(--lo-in); border-left: 1px solid var(--lo-in); border-right: 1px solid var(--hi); border-bottom: 1px solid var(--hi); }
 
-/* Busca Inteligente */
+/* ================= BUSCA INTELIGENTE ================= */
 .cli-search-wrapper { position: relative; margin-bottom: 10px; }
 .cli-search-row { display: flex; gap: 5px; align-items: center; }
 .cli-search-results { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--surface); border: 2px solid var(--text); margin-top: 2px; max-height: 240px; overflow-y: auto; z-index: 60; box-shadow: 3px 3px 0 rgba(0,0,0,0.4); }
@@ -126,7 +126,7 @@ main {
 .cli-status-banner.new { display: flex; background: var(--warn-bg); border-color: var(--warning); color: var(--warning); }
 .cli-save-check { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; cursor: pointer; }
 
-/* Formulários & Botões */
+/* ================= FORMULÁRIOS & BOTÕES ================= */
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
 .form-group { display: flex; flex-direction: column; gap: 3px; }
@@ -163,7 +163,7 @@ body.dark .btn-danger { background: #7f1d1d; color: #ffe4e4; }
 .btn-ai { background: var(--purple) !important; color: #fff !important; }
 body.dark .btn-ai { background: #4c1d95 !important; color: #f3e8ff !important; }
 
-/* Tabelas */
+/* ================= TABELAS ================= */
 .table-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; background: var(--surface); border-top: 2px solid var(--lo-in); border-left: 2px solid var(--lo-in); border-right: 2px solid var(--hi); border-bottom: 2px solid var(--hi); box-shadow: inset 1px 1px 0 var(--lo); }
 table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
 th { background: var(--win-bg); color: var(--text); font-weight: 700; padding: 5px 8px; border-right: 1px solid var(--lo-in); border-bottom: 2px solid var(--lo); box-shadow: inset 1px 1px 0 var(--hi); white-space: nowrap; }
@@ -176,7 +176,7 @@ tbody tr:hover div[style*="color:var(--muted)"], tbody tr:hover code { color: va
 .ig-link { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 700; color: #800040; background: #fce4ec; border: 1px solid #800040; padding: 1px 5px; text-decoration: none; margin-top: 2px; white-space: nowrap; }
 body.dark .ig-link { background: #3b1327; color: #f9a8d4; border-color: #f472b6; }
 
-/* Preços rápidos & Itens OS */
+/* ================= PREÇOS RÁPIDOS & ITENS OS ================= */
 .price-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .price-chip { font-family: var(--font-num); background: var(--win-bg); color: var(--text); padding: 3px 7px; font-size: 11px; font-weight: 700; cursor: pointer; border-top: 2px solid var(--hi); border-left: 2px solid var(--hi); border-right: 2px solid var(--lo); border-bottom: 2px solid var(--lo); }
 .price-chip.active { background: var(--primary); color: #fff; border-top-color: var(--lo); border-left-color: var(--lo); border-right-color: var(--hi); border-bottom-color: var(--hi); }
@@ -211,7 +211,7 @@ body.dark .ig-link { background: #3b1327; color: #f9a8d4; border-color: #f472b6;
 .search-box { flex: 1; min-width: 220px; max-width: 420px; }
 .load-more-wrap { text-align: center; padding: 8px 0 2px; }
 
-/* Calendário & Agenda */
+/* ================= CALENDÁRIO & AGENDA ================= */
 .cal-header { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
 .cal-month-title { font-size: 14px; font-weight: 700; text-transform: uppercase; font-family: var(--font-num); }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
@@ -239,7 +239,23 @@ body.dark .ig-link { background: #3b1327; color: #f9a8d4; border-color: #f472b6;
 .ag-name { font-weight: 700; font-size: 13px; display: flex; align-items: center; flex-wrap: wrap; gap: 3px; }
 .ag-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
-/* Modais (incluindo #roteiro-ia-modal) */
+/* ================= MAPA (LEAFLET) ================= */
+#mapa-container {
+  width: 100%; height: 420px; position: relative; z-index: 1; background: var(--surface);
+  border-top: 2px solid var(--lo-in); border-left: 2px solid var(--lo-in);
+  border-right: 2px solid var(--hi); border-bottom: 2px solid var(--hi);
+  box-shadow: inset 1px 1px 0 var(--lo);
+}
+@media (max-width: 540px) { #mapa-container { height: 330px; } }
+.mapa-pin-label {
+  background: var(--win-bg); color: var(--text); font-family: var(--font-ui); font-size: 11px; font-weight: 700;
+  padding: 2px 5px; border: 1px solid var(--text); box-shadow: 2px 2px 0 rgba(0,0,0,0.35); white-space: nowrap;
+}
+body.dark .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%); }
+body.dark .leaflet-popup-content-wrapper, body.dark .leaflet-popup-tip { background: var(--win-bg); color: var(--text); border: 1px solid var(--hi); }
+body.dark .leaflet-bar a { background: var(--win-bg); color: var(--text); border-color: var(--hi); }
+
+/* ================= MODAIS ================= */
 #agenda-modal, #gemini-modal, #campanha-modal, #bulk-ia-modal, #roteiro-ia-modal {
   display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 1000;
   padding: 0.75rem; overflow-y: auto; align-items: center; justify-content: center;
@@ -247,8 +263,7 @@ body.dark .ig-link { background: #3b1327; color: #f9a8d4; border-color: #f472b6;
 #agenda-modal.open, #gemini-modal.open, #campanha-modal.open, #bulk-ia-modal.open, #roteiro-ia-modal.open { display: flex !important; }
 .ag-modal-box, .gem-modal-box, .camp-box, .bulk-box, #roteiro-ia-modal > div {
   background: var(--win-bg); width: 100%; max-width: 650px; padding: 10px;
-  border-top: 2px solid var(--hi); border-left: 2px solid var(--hi);
-  border-right: 2px solid var(--lo); border-bottom: 2px solid var(--lo);
+  border-top: 2px solid var(--hi); border-left: 2px solid var(--hi); border-right: 2px solid var(--lo); border-bottom: 2px solid var(--lo);
   box-shadow: inset 1px 1px 0 var(--hi-in), inset -1px -1px 0 var(--lo-in), 5px 5px 0 rgba(0,0,0,0.45);
   display: flex; flex-direction: column; max-height: 92vh; overflow-y: auto;
 }
