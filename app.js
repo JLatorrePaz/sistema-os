@@ -1254,17 +1254,71 @@ function exportarOsExcel() {
 function mudarMesAgenda(delta) { agMesAtual += delta; if (agMesAtual < 0) { agMesAtual = 11; agAnoAtual--; } else if (agMesAtual > 11) { agMesAtual = 0; agAnoAtual++; } renderAgenda(); }
 function irParaHojeAgenda() { const h = new Date(); agMesAtual = h.getMonth(); agAnoAtual = h.getFullYear(); agDiaSel = toIsoDate(h); renderAgenda(); }
 function selecionarDiaAgenda(iso) { agDiaSel = iso; renderAgenda(); }
+function extrairCidadeAgenda(a, cidadesConhecidas) {
+  const cli = (a.clienteId && clientes.find(c => c.id === a.clienteId)) || clientes.find(c => normText(c.nome) === normText(a.clienteNome));
+  if (cli && cli.cidade) return titleCaseBr(cli.cidade);
+
+  const endRaw = String(a.endereco || '').trim();
+  if (!endRaw) return '';
+
+  const endNorm = normText(endRaw);
+  for (const cid of cidadesConhecidas) {
+    if (endNorm.includes(normText(cid))) return cid;
+  }
+
+  const partes = endRaw.split(/[,;\-\–\/]+/).map(p => p.trim()).filter(Boolean);
+  for (let i = partes.length - 1; i >= 0; i--) {
+    const p = partes[i];
+    const pn = normText(p);
+    if (!p || /^[a-z]{2}$/i.test(p) || /^\d[\d\-\.\s]*$/.test(p)) continue;
+    if (/^(rua|r\.|av|av\.|avenida|travessa|estrada|rod|rodovia|alameda|bairro|centro|sala|loja|apt|ap|casa|brasil)\b/.test(pn)) continue;
+    return titleCaseBr(p);
+  }
+  return '';
+}
+
 function renderAgenda() {
   document.getElementById('ag-mes-titulo').textContent = `${NOMES_MESES[agMesAtual]} ${agAnoAtual}`;
   const primeiroDiaSem = new Date(agAnoAtual, agMesAtual, 1).getDay(), totalDias = new Date(agAnoAtual, agMesAtual + 1, 0).getDate();
-  const hoje = todayIso(), mesStr = String(agMesAtual + 1).padStart(2, '0'), contagem = {};
-  agenda.forEach(a => { if (a.status !== 'Cancelado' && a.data) contagem[a.data] = (contagem[a.data] || 0) + 1; });
+  const hoje = todayIso(), mesStr = String(agMesAtual + 1).padStart(2, '0');
+
+  const cidadesConhecidas = Array.from(new Set(clientes.map(c => titleCaseBr(String(c.cidade || '').trim())).filter(Boolean))).sort((a, b) => b.length - a.length);
+  const porDia = {};
+  agenda.forEach(a => {
+    if (a.status === 'Cancelado' || !a.data) return;
+    if (!porDia[a.data]) porDia[a.data] = { qtd: 0, semCidade: 0, cidades: new Map() };
+    porDia[a.data].qtd++;
+    const cid = extrairCidadeAgenda(a, cidadesConhecidas);
+    if (cid) {
+      const k = normText(cid);
+      if (!porDia[a.data].cidades.has(k)) porDia[a.data].cidades.set(k, { nome: cid, qtd: 0 });
+      porDia[a.data].cidades.get(k).qtd++;
+    } else {
+      porDia[a.data].semCidade++;
+    }
+  });
+
   let html = '';
   for (let i = 0; i < primeiroDiaSem; i++) html += `<div class="cal-day empty"></div>`;
   for (let d = 1; d <= totalDias; d++) {
-    const iso = `${agAnoAtual}-${mesStr}-${String(d).padStart(2, '0')}`, qtd = contagem[iso] || 0;
+    const iso = `${agAnoAtual}-${mesStr}-${String(d).padStart(2, '0')}`;
+    const info = porDia[iso];
     const cls = ['cal-day', iso === hoje ? 'today' : '', iso === agDiaSel ? 'selected' : ''].filter(Boolean).join(' ');
-    html += `<div class="${cls}" onclick="selecionarDiaAgenda('${iso}')"><span class="cal-day-num">${d}</span>${qtd ? `<span class="cal-badge">${qtd}</span>` : '<span style="height:16px;"></span>'}</div>`;
+    let badgeHtml = '<span style="height:16px;"></span>';
+    let tip = '';
+    if (info) {
+      const cids = Array.from(info.cidades.values()).sort((a, b) => b.qtd - a.qtd || a.nome.localeCompare(b.nome));
+      if (cids.length) {
+        const linhas = cids.map(c => `<span class="cal-badge">${escapeHtml(c.nome)} ${c.qtd}</span>`);
+        if (info.semCidade > 0) linhas.push(`<span class="cal-badge cal-badge-more">Sem cid. ${info.semCidade}</span>`);
+        badgeHtml = `<div class="cal-cities">${linhas.join('')}</div>`;
+        tip = cids.map(c => `${c.nome} ${c.qtd}`).join(' - ') + (info.semCidade > 0 ? ` - Sem cidade ${info.semCidade}` : '');
+      } else {
+        badgeHtml = `<span class="cal-badge">${info.qtd} cli.</span>`;
+        tip = `${info.qtd} cliente(s)`;
+      }
+    }
+    html += `<div class="${cls}" title="${escapeHtml(tip)}" onclick="selecionarDiaAgenda('${iso}')"><span class="cal-day-num">${d}</span>${badgeHtml}</div>`;
   }
   document.getElementById('ag-cal-dias').innerHTML = html;
   renderHorariosDoDia();

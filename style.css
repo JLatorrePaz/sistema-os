@@ -415,3 +415,8 @@ body.dark .espera-chip.active { background: #14532d; color: #eaffef; }
 .esp-item.urgente { border-left-color: var(--danger); background: var(--desp-bg); }
 .esp-item.agendado { border-left-color: var(--primary); background: var(--info-bg); }
 .esp-item.resolvido { border-left-color: var(--success); background: var(--rec-bg); opacity: 0.78; }
+.cal-day { min-width: 0; overflow: hidden; }
+.cal-cities { display: flex; flex-direction: column; gap: 2px; width: 100%; align-items: center; overflow: hidden; }
+.cal-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-badge-more { opacity: 0.85; font-size: 9px; }
+@media (max-width: 540px) { .cal-badge { font-size: 8.5px; padding: 0 3px; } }
