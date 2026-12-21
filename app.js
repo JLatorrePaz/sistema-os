@@ -5,6 +5,7 @@ const HORARIOS_PADRAO = ['08:00','09:00','10:00','11:00','12:00','13:00','14:00'
 const SAVED_EMAIL_KEY = 'plataforma_saved_email_v1';
 const DARK_MODE_KEY = 'plataforma_dark_mode_v1';
 const MAPA_CACHE_KEY = 'plataforma_mapa_cidades_v1';
+const DUP_IGNORED_KEY = 'plataforma_dup_ignorados_v1';
 const NOMES_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const DIAS_SEMANA = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
 const PAGE_SIZE = 50;
@@ -45,9 +46,10 @@ let osRenderLimit = PAGE_SIZE, cliRenderLimit = PAGE_SIZE, gastoRenderLimit = PA
 let pendingClientes = false, pendingOrdens = false, pendingAgenda = false, pendingGastos = false, pendingEspera = false, estavaPendente = false;
 let unsubClientes = null, unsubOrdens = null, unsubAgenda = null, unsubGastos = null, unsubEspera = null, unsubEmpresa = null, unsubMapa = null;
 let agMesAtual = new Date().getMonth(), agAnoAtual = new Date().getFullYear(), agDiaSel = toIsoDate(new Date());
-let osNumeroSugerido = '', osClienteTravadoId = '', cnpjConsultadoCli = '', cnpjConsultadoOs = '';
+let osNumeroSugerido = '', osClienteTravadoId = '', osPermitirMesmoTelefone = false, cnpjConsultadoCli = '', cnpjConsultadoOs = '';
 let gemHistorico = [], gemRespostasTexto = {}, gemOcupado = false;
 let campanhaFila = [], campanhaIndex = 0, campanhaContadorEnvios = 0, bulkIaAlteracoes = [], roteiroIaLista = [];
+let dupGruposAtuais = [], dupIgnoradosSet = new Set();
 let mapaCidadesCache = {}, leafletMap = null, mapaTileLayer = null, mapaLayerCidades = null, mapaLayerClientes = null, mapaLayerProspects = null;
 let mapaRegiaoSelecionada = '', mapaGeocodingAtivo = false, mapaPinandoRuas = false;
 let mapaProspects = [], mapaProspectsBuscando = false, mapaPinAtivoId = '';
@@ -60,6 +62,37 @@ function uid() { return Date.now().toString(36) + Math.random().toString(36).sli
 function escapeHtml(s) { return (s === null || s === undefined) ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function normText(s) { return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
 function onlyDigits(s) { return String(s || '').replace(/\D/g, ''); }
+function normalizarCpfCnpjChave(doc) {
+  const d = onlyDigits(doc);
+  if (d.length < 6 || /^(\d)\1+$/.test(d)) return '';
+  return d;
+}
+function extrairTelefoneLimpo(tel) {
+  let d = onlyDigits(tel);
+  if (d.length >= 12 && d.startsWith('55')) d = d.slice(2);
+  if (d.length >= 11 && d.startsWith('0')) d = d.slice(1);
+  return d;
+}
+function normalizarTelefoneChave(tel) {
+  const d = extrairTelefoneLimpo(tel);
+  if (d.length === 10 || d.length === 11) return d.slice(0, 2) + d.slice(-8);
+  return '';
+}
+function normalizarTelefoneSemDdd(tel) {
+  const d = extrairTelefoneLimpo(tel);
+  if (d.length === 8 || d.length === 9) return d.slice(-8);
+  return '';
+}
+function telefonesIguais(t1, t2, permitirSemDdd = false) {
+  const k1 = normalizarTelefoneChave(t1), k2 = normalizarTelefoneChave(t2);
+  if (k1 && k2) return k1 === k2;
+  if (!permitirSemDdd) return false;
+  const s1 = normalizarTelefoneSemDdd(t1), s2 = normalizarTelefoneSemDdd(t2);
+  if (k1 && s2) return k1.slice(-8) === s2;
+  if (k2 && s1) return k2.slice(-8) === s1;
+  if (s1 && s2) return s1 === s2;
+  return false;
+}
 function formatMoney(v) { return (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
 function parseMoney(v) { if (typeof v === 'number') return v; if (!v) return 0; let s = String(v).trim().replace(/[R$\s]/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = parseFloat(s); return isNaN(n) || n < 0 ? 0 : n; }
 function formatDateBr(iso) { if (!iso) return '—'; const p = iso.split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso; }
@@ -360,7 +393,7 @@ function userRef() { return db.collection('usuarios').doc(currentUser.uid); }
 function pararEscutaNuvem() {
   [unsubClientes, unsubOrdens, unsubAgenda, unsubGastos, unsubEspera, unsubEmpresa, unsubMapa].forEach(u => { if (u) u(); });
   clientes = []; ordens = []; agenda = []; gastos = []; espera = []; empresa = {};
-  osClienteTravadoId = ''; fichaClienteAtualId = ''; mapaRegiaoSelecionada = ''; mapaProspects = []; mapaPinAtivoId = ''; espCidadeFiltro = '';
+  osClienteTravadoId = ''; osPermitirMesmoTelefone = false; fichaClienteAtualId = ''; mapaRegiaoSelecionada = ''; mapaProspects = []; mapaPinAtivoId = ''; espCidadeFiltro = '';
   pendingClientes = false; pendingOrdens = false; pendingAgenda = false; pendingGastos = false; pendingEspera = false;
 }
 function iniciarEscutaNuvem(uid) {
@@ -370,6 +403,7 @@ function iniciarEscutaNuvem(uid) {
     pendingClientes = snap.metadata.hasPendingWrites; atualizarPillStatus();
     clientes = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
     renderClientes(); renderOsList(); verificarClienteExistenteOs();
+    if (document.getElementById('duplicados-modal').classList.contains('open')) renderModalDuplicados();
     if (document.getElementById('tab-agenda').classList.contains('active')) renderAgenda();
     if (document.getElementById('tab-espera').classList.contains('active')) renderEspera();
     if (document.getElementById('tab-mapa').classList.contains('active')) renderMapaTab(false);
@@ -444,6 +478,29 @@ function handleSaveCliente(e) {
     endereco: document.getElementById('cli-endereco').value.trim(), cidade: titleCaseBr(document.getElementById('cli-cidade').value.trim()),
     estado: document.getElementById('cli-estado').value.trim().toUpperCase(), criadoEm: existente?.criadoEm || Date.now()
   };
+  if (!editId) {
+    const match = encontrarClienteCorrespondenteDetalhado('', dados.cpfCnpj, dados.telefone);
+    if (match) {
+      const cEx = match.cliente;
+      const detalhes = [
+        `• Nome: ${cEx.nome || '(Sem nome)'}`,
+        cEx.cpfCnpj ? `• CPF/CNPJ: ${cEx.cpfCnpj}` : '',
+        cEx.telefone ? `• Telefone: ${cEx.telefone}` : '',
+        cEx.cidade ? `• Cidade: ${[cEx.cidade, cEx.estado].filter(Boolean).join(' - ')}` : ''
+      ].filter(Boolean).join('\n');
+      const confirmar = confirm(
+        `⚠️ Já existe um cliente cadastrado com o mesmo ${match.motivo}:\n\n${detalhes}\n\n` +
+        `Clique em OK para CADASTRAR NOVO mesmo assim (ex: outro profissional do mesmo salão),\n` +
+        `ou em CANCELAR para ver o cadastro já existente na lista.`
+      );
+      if (!confirmar) {
+        const termo = cEx.telefone || cEx.cpfCnpj || cEx.nome || '';
+        if (termo) { document.getElementById('cli-search').value = termo; onCliSearchInput(); }
+        showToast(`Cadastro não duplicado. Veja "${cEx.nome || 'o cliente'}" na lista abaixo.`, 'warn');
+        return;
+      }
+    }
+  }
   if (existente && (existente.endereco !== dados.endereco || normText(existente.cidade) !== normText(dados.cidade))) { delete dados.lat; delete dados.lng; }
   userRef().collection('clientes').doc(id).set(dados).catch(() => showToast('Erro ao sincronizar cliente.', 'error'));
   showToast(navigator.onLine ? (editId ? 'Cliente atualizado!' : 'Cliente salvo na nuvem!') : 'Salvo no aparelho!', navigator.onLine ? 'success' : 'warn');
@@ -472,7 +529,7 @@ function resetClienteForm() {
 function onCliSearchInput() { cliRenderLimit = PAGE_SIZE; renderClientes(); }
 function mostrarMaisClientes() { cliRenderLimit += PAGE_SIZE; renderClientes(); }
 function calcularResumoClientes() {
-  const mapId = {}, mapCpf = {}, mapNome = {};
+  const mapId = {}, mapCpf = {}, mapTel = {}, mapNome = {};
   const add = (map, key, val, dt) => {
     if (!key) return;
     if (!map[key]) map[key] = { qtd: 0, total: 0, ultima: '' };
@@ -482,29 +539,33 @@ function calcularResumoClientes() {
   ordens.forEach(o => {
     const val = Number(o.total) || 0, dt = o.data || '';
     if (o.clienteId) add(mapId, o.clienteId, val, dt);
-    const cpfD = onlyDigits(o.cliente?.cpfCnpj); if (cpfD.length >= 6) add(mapCpf, cpfD, val, dt);
+    const cpfD = normalizarCpfCnpjChave(o.cliente?.cpfCnpj); if (cpfD) add(mapCpf, cpfD, val, dt);
+    const telK = normalizarTelefoneChave(o.cliente?.telefone); if (telK) add(mapTel, telK, val, dt);
     const nomeN = normText(o.cliente?.nome); if (nomeN.length >= 2) add(mapNome, nomeN, val, dt);
   });
   agenda.forEach(a => {
     if (a.status !== 'Atendido' || !a.data) return;
     if (a.clienteId) add(mapId, a.clienteId, null, a.data);
+    const telK = normalizarTelefoneChave(a.telefone); if (telK) add(mapTel, telK, null, a.data);
     const nomeN = normText(a.clienteNome); if (nomeN.length >= 2) add(mapNome, nomeN, null, a.data);
   });
-  return { mapId, mapCpf, mapNome };
+  return { mapId, mapCpf, mapTel, mapNome };
 }
 function renderClientes() {
   const tbody = document.getElementById('clientes-tbody'), q = document.getElementById('cli-search').value, moreBox = document.getElementById('cli-load-more');
-  const search = normText(q), searchDigits = onlyDigits(q);
+  const search = normText(q), searchDigits = onlyDigits(q), searchTelKey = normalizarTelefoneChave(q);
   const filtrados = clientes.filter(c => {
     if (!search && !searchDigits) return true;
     const t = normText([c.nome, c.cpfCnpj, c.telefone, c.instagram, c.endereco, c.cidade, c.estado].join(' '));
-    return (search && t.includes(search)) || (searchDigits.length >= 3 && (onlyDigits(c.cpfCnpj).includes(searchDigits) || onlyDigits(c.telefone).includes(searchDigits)));
+    return (search && t.includes(search)) ||
+      (searchDigits.length >= 3 && (onlyDigits(c.cpfCnpj).includes(searchDigits) || onlyDigits(c.telefone).includes(searchDigits))) ||
+      (searchTelKey && normalizarTelefoneChave(c.telefone) === searchTelKey);
   });
   document.getElementById('cli-count-label').textContent = `${clientes.length} cliente(s) cadastrado(s)${filtrados.length !== clientes.length ? ` • ${filtrados.length} encontrado(s)` : ''} — toque no nome ou em 👤 para ver a ficha`;
   if (!filtrados.length) { tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Nenhum cliente encontrado.</td></tr>`; moreBox.style.display = 'none'; return; }
-  const { mapId, mapCpf, mapNome } = calcularResumoClientes();
+  const { mapId, mapCpf, mapTel, mapNome } = calcularResumoClientes();
   tbody.innerHTML = filtrados.slice(0, cliRenderLimit).map(c => {
-    const st = mapId[c.id] || mapCpf[onlyDigits(c.cpfCnpj)] || mapNome[normText(c.nome)];
+    const st = mapId[c.id] || mapCpf[normalizarCpfCnpjChave(c.cpfCnpj)] || mapTel[normalizarTelefoneChave(c.telefone)] || mapNome[normText(c.nome)];
     const ocAbertas = (Array.isArray(c.ocorrencias) ? c.ocorrencias : []).filter(oc => oc.status === 'Em aberto').length;
     const ocBadge = ocAbertas ? ` <span class="badge badge-cancelado" title="Reclamação/Ocorrência em aberto">⚠️ ${ocAbertas} ocorr.</span>` : '';
     let histHtml = '';
@@ -535,16 +596,18 @@ function renderClientes() {
 
 // ================= FICHA COMPLETA DO CLIENTE =================
 function obterHistoricoCliente(c) {
-  const cpfDig = onlyDigits(c.cpfCnpj), nomeN = normText(c.nome);
+  const cpfDig = normalizarCpfCnpjChave(c.cpfCnpj), telKey = normalizarTelefoneChave(c.telefone), nomeN = normText(c.nome);
   const osList = ordens.filter(o =>
     o.clienteId === c.id ||
-    (cpfDig.length >= 6 && onlyDigits(o.cliente?.cpfCnpj) === cpfDig) ||
+    (cpfDig && normalizarCpfCnpjChave(o.cliente?.cpfCnpj) === cpfDig) ||
+    (telKey && normalizarTelefoneChave(o.cliente?.telefone) === telKey) ||
     (nomeN.length >= 2 && normText(o.cliente?.nome) === nomeN)
   ).sort((a, b) => (b.data || '').localeCompare(a.data || '') || (b.criadoEm || 0) - (a.criadoEm || 0));
 
   const osChrono = [...osList].reverse();
   const agList = agenda.filter(a =>
     a.clienteId === c.id ||
+    (telKey && normalizarTelefoneChave(a.telefone) === telKey) ||
     (nomeN.length >= 2 && normText(a.clienteNome) === nomeN)
   ).sort((a, b) => (b.data || '').localeCompare(a.data || '') || (b.hora || '').localeCompare(a.hora || ''));
 
@@ -921,8 +984,12 @@ function editarOsDaFicha(osId) { fecharFichaCliente(); switchTab('os'); editOs(o
 
 // ================= BUSCA & ATUALIZAÇÃO NA OS =================
 function filtrarClientesRapido(qRaw) {
-  const qNorm = normText(qRaw), qDigits = onlyDigits(qRaw);
-  return clientes.filter(c => (qNorm && (normText(c.nome).includes(qNorm) || normText(c.instagram).includes(qNorm))) || (qDigits.length >= 2 && onlyDigits(c.cpfCnpj).includes(qDigits)) || (qNorm.length >= 2 && normText(c.cpfCnpj).includes(qNorm))).slice(0, 12);
+  const qNorm = normText(qRaw), qDigits = onlyDigits(qRaw), qTelKey = normalizarTelefoneChave(qRaw);
+  return clientes.filter(c =>
+    (qNorm && (normText(c.nome).includes(qNorm) || normText(c.instagram).includes(qNorm) || normText(c.cpfCnpj).includes(qNorm))) ||
+    (qDigits.length >= 2 && (onlyDigits(c.cpfCnpj).includes(qDigits) || onlyDigits(c.telefone).includes(qDigits))) ||
+    (qTelKey && normalizarTelefoneChave(c.telefone) === qTelKey)
+  ).slice(0, 12);
 }
 function buscarClientesOs() {
   const qRaw = document.getElementById('os-cli-busca').value.trim(), box = document.getElementById('os-cli-resultados');
@@ -935,11 +1002,21 @@ function buscarClientesOs() {
 }
 function usarBuscaComoNovoCliente() {
   const qRaw = document.getElementById('os-cli-busca').value.trim(), digits = onlyDigits(qRaw);
-  document.getElementById('os-cli-resultados').classList.remove('open'); document.getElementById('os-cliente-id').value = ''; osClienteTravadoId = '';
-  if (digits.length >= 5 && digits.length >= qRaw.replace(/[\.\-\/\s]/g, '').length) {
+  document.getElementById('os-cli-resultados').classList.remove('open');
+  document.getElementById('os-cliente-id').value = '';
+  osClienteTravadoId = '';
+  osPermitirMesmoTelefone = false;
+  const pareceTelefone = qRaw.includes('(') || qRaw.trim().startsWith('+') || (digits.length >= 12 && digits.startsWith('55') && digits.length <= 13) || (digits.length === 10 && !!normalizarTelefoneChave(qRaw));
+  if (digits.length === 14 && validarCnpj(digits)) {
     document.getElementById('os-cli-cpfcnpj').value = qRaw; document.getElementById('os-cli-busca').value = '';
-    if (digits.length === 14 && validarCnpj(digits) && navigator.onLine) buscarDadosCnpj('os', true);
+    if (navigator.onLine) buscarDadosCnpj('os', true);
     else { document.getElementById('os-cli-nome').focus(); verificarClienteExistenteOs(); }
+  } else if (pareceTelefone) {
+    document.getElementById('os-cli-telefone').value = qRaw; document.getElementById('os-cli-busca').value = '';
+    document.getElementById('os-cli-nome').focus(); verificarClienteExistenteOs();
+  } else if (digits.length >= 5 && digits.length >= qRaw.replace(/[\.\-\/\s]/g, '').length) {
+    document.getElementById('os-cli-cpfcnpj').value = qRaw; document.getElementById('os-cli-busca').value = '';
+    document.getElementById('os-cli-nome').focus(); verificarClienteExistenteOs();
   } else if (qRaw.startsWith('@') || qRaw.toLowerCase().includes('instagram.com')) {
     document.getElementById('os-cli-instagram').value = qRaw; document.getElementById('os-cli-busca').value = '';
     document.getElementById('os-cli-nome').focus(); verificarClienteExistenteOs();
@@ -950,7 +1027,7 @@ function usarBuscaComoNovoCliente() {
 }
 function aplicarClienteNaOs(id) {
   const c = clientes.find(i => i.id === id); if (!c) return;
-  osClienteTravadoId = c.id; document.getElementById('os-cliente-id').value = c.id;
+  osClienteTravadoId = c.id; osPermitirMesmoTelefone = false; document.getElementById('os-cliente-id').value = c.id;
   document.getElementById('os-cli-nome').value = c.nome || ''; document.getElementById('os-cli-cpfcnpj').value = c.cpfCnpj || '';
   document.getElementById('os-cli-telefone').value = c.telefone || ''; document.getElementById('os-cli-instagram').value = c.instagram || '';
   document.getElementById('os-cli-endereco').value = c.endereco || ''; document.getElementById('os-cli-cidade').value = c.cidade || '';
@@ -960,14 +1037,26 @@ function aplicarClienteNaOs(id) {
 }
 function limparClienteDaOs() {
   ['os-cliente-id','os-cli-busca','os-cli-nome','os-cli-cpfcnpj','os-cli-telefone','os-cli-instagram','os-cli-endereco','os-cli-cidade','os-cli-estado'].forEach(id => document.getElementById(id).value = '');
-  osClienteTravadoId = ''; cnpjConsultadoOs = '';
+  osClienteTravadoId = ''; osPermitirMesmoTelefone = false; cnpjConsultadoOs = '';
   document.getElementById('os-cli-resultados').classList.remove('open'); verificarClienteExistenteOs();
 }
-function encontrarClienteCorrespondente(nome, cpfCnpj) {
-  const cpfDig = onlyDigits(cpfCnpj), nomeN = normText(nome);
-  if (cpfDig.length >= 6) { const p = clientes.find(c => onlyDigits(c.cpfCnpj) === cpfDig); if (p) return p; }
-  if (nomeN.length >= 2) { const p = clientes.find(c => normText(c.nome) === nomeN); if (p) return p; }
+function onOsTelefoneInput() {
+  osPermitirMesmoTelefone = false;
+  verificarClienteExistenteOs();
+}
+function permitirMesmoTelefoneOs() {
+  osPermitirMesmoTelefone = true;
+  verificarClienteExistenteOs();
+}
+function encontrarClienteCorrespondenteDetalhado(nome, cpfCnpj, telefone = '', ignorarTelefone = false) {
+  const cpfDig = normalizarCpfCnpjChave(cpfCnpj), telKey = ignorarTelefone ? '' : normalizarTelefoneChave(telefone), nomeN = normText(nome);
+  if (cpfDig) { const p = clientes.find(c => normalizarCpfCnpjChave(c.cpfCnpj) === cpfDig); if (p) return { cliente: p, motivo: 'CPF/CNPJ' }; }
+  if (telKey) { const p = clientes.find(c => normalizarTelefoneChave(c.telefone) === telKey); if (p) return { cliente: p, motivo: 'Telefone' }; }
+  if (nomeN.length >= 2) { const p = clientes.find(c => normText(c.nome) === nomeN); if (p) return { cliente: p, motivo: 'Nome' }; }
   return null;
+}
+function encontrarClienteCorrespondente(nome, cpfCnpj, telefone = '') {
+  return encontrarClienteCorrespondenteDetalhado(nome, cpfCnpj, telefone)?.cliente || null;
 }
 function verificarClienteExistenteOs() {
   const box = document.getElementById('os-cli-status-box');
@@ -977,15 +1066,18 @@ function verificarClienteExistenteOs() {
   const est = document.getElementById('os-cli-estado').value.trim().toUpperCase();
   const travado = osClienteTravadoId ? clientes.find(c => c.id === osClienteTravadoId) : null;
   if (!travado) osClienteTravadoId = '';
-  if (!travado && !nome && onlyDigits(cpf).length < 5) { document.getElementById('os-cliente-id').value = ''; box.className = 'cli-status-banner'; box.innerHTML = ''; return; }
-  const match = travado || encontrarClienteCorrespondente(nome, cpf);
+  const temTelValido = !!normalizarTelefoneChave(tel);
+  if (!travado && !nome && onlyDigits(cpf).length < 5 && !temTelValido) { document.getElementById('os-cliente-id').value = ''; box.className = 'cli-status-banner'; box.innerHTML = ''; return; }
+  const matchObj = travado ? { cliente: travado, motivo: '' } : encontrarClienteCorrespondenteDetalhado(nome, cpf, tel, osPermitirMesmoTelefone);
+  const match = matchObj?.cliente || null;
   if (match) {
     document.getElementById('os-cliente-id').value = match.id;
     const campos = [['Nome', nome, match.nome || ''], ['CPF/CNPJ', cpf, match.cpfCnpj || ''], ['Telefone', tel, match.telefone || ''], ['Instagram', ig, match.instagram || ''], ['Endereço', end, match.endereco || ''], ['Cidade', cid, match.cidade || ''], ['UF', est, String(match.estado || '').trim().toUpperCase()]];
     const alterados = campos.filter(([, osV, cadV]) => osV !== '' && osV !== String(cadV).trim()).map(([lbl]) => lbl);
     const faltaNaOs = campos.some(([, osV, cadV]) => osV === '' && String(cadV).trim() !== '');
     const mkAtualizar = document.getElementById('os-atualizar-cli-check')?.checked || false;
-    let infoHtml = `<div>✅ <strong>Cliente já cadastrado:</strong> ${escapeHtml(match.nome || match.cpfCnpj)} ${match.cpfCnpj ? `(${escapeHtml(match.cpfCnpj)})` : ''}`;
+    const motivoTxt = (!travado && matchObj?.motivo) ? ` <span style="font-weight:400;">(mesmo ${matchObj.motivo})</span>` : '';
+    let infoHtml = `<div>✅ <strong>Cliente já cadastrado${motivoTxt}:</strong> ${escapeHtml(match.nome || match.cpfCnpj || match.telefone)} ${match.cpfCnpj ? `(${escapeHtml(match.cpfCnpj)})` : ''}`;
     if (alterados.length) infoHtml += `<div style="font-size:0.8rem; margin-top:2px;">• Novos/alterados: <strong>${escapeHtml(alterados.join(', '))}</strong></div>`;
     infoHtml += `</div>`;
     const acoes = [];
@@ -993,6 +1085,9 @@ function verificarClienteExistenteOs() {
     if (alterados.length) {
       acoes.push(`<label class="cli-save-check" style="color:#166534;"><input type="checkbox" id="os-atualizar-cli-check" ${mkAtualizar ? 'checked' : ''} />Atualizar ao salvar OS</label>`);
       acoes.push(`<button type="button" class="btn btn-primary btn-sm" onclick="atualizarClienteDaOs()">🔄 Atualizar cadastro</button>`);
+    }
+    if (!travado && matchObj?.motivo === 'Telefone') {
+      acoes.push(`<button type="button" class="btn btn-outline btn-sm" onclick="permitirMesmoTelefoneOs()" title="Use se for outro barbeiro/profissional usando o mesmo telefone do salão">🆕 Outra pessoa (mesmo tel)</button>`);
     }
     box.className = 'cli-status-banner found';
     box.innerHTML = `${infoHtml}${acoes.length ? `<div class="btn-group">${acoes.join('')}</div>` : ''}`;
@@ -1038,7 +1133,7 @@ function salvarClienteDaOs(silencioso = false) {
   if (!nome && !cpfCnpj && !telefone && !instagram && !endereco && !cidade && !estado) { if (!silencioso) showToast('Preencha algum dado antes de salvar.', 'error'); return null; }
   const id = uid(), novoCli = { id, nome, cpfCnpj, telefone, instagram, endereco, cidade, estado, criadoEm: Date.now() };
   userRef().collection('clientes').doc(id).set(novoCli).catch(() => {});
-  clientes.unshift(novoCli); osClienteTravadoId = id; document.getElementById('os-cliente-id').value = id;
+  clientes.unshift(novoCli); osClienteTravadoId = id; osPermitirMesmoTelefone = false; document.getElementById('os-cliente-id').value = id;
   if (!silencioso) {
     showToast(navigator.onLine ? 'Cliente salvo no cadastro!' : 'Salvo no aparelho!', navigator.onLine ? 'success' : 'warn');
     verificarClienteExistenteOs(); renderClientes();
@@ -1051,6 +1146,491 @@ document.addEventListener('click', (e) => {
     if (box && el && !el.parentElement.contains(e.target)) box.classList.remove('open');
   });
 });
+
+// ================= VERIFICAR E MESCLAR DUPLICADOS =================
+function carregarIgnoradosDuplicados() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(DUP_IGNORED_KEY) || '[]');
+    dupIgnoradosSet = new Set(Array.isArray(arr) ? arr : []);
+  } catch { dupIgnoradosSet = new Set(); }
+}
+function salvarIgnoradosDuplicados() {
+  localStorage.setItem(DUP_IGNORED_KEY, JSON.stringify(Array.from(dupIgnoradosSet)));
+}
+function chaveParIgnorado(idA, idB) { return [idA, idB].sort().join('|'); }
+function grupoEstaIgnorado(membros) {
+  if (membros.length < 2) return false;
+  for (let i = 0; i < membros.length; i++) {
+    for (let j = i + 1; j < membros.length; j++) {
+      if (!dupIgnoradosSet.has(chaveParIgnorado(membros[i].id, membros[j].id))) return false;
+    }
+  }
+  return true;
+}
+
+const PALAVRAS_GENERICAS_NOME = new Set([
+  'barbearia','barbershop','barber','salao','studio','estetica','pet','shop','petshop','banho','tosa',
+  'cabelo','cabeleireiro','cabeleireira','hair','beauty','beleza','centro','espaco','clube','club',
+  'ltda','eireli','mei','rs','sc','pr','sp','poa','floripa','canoas','caxias','gravatai','cachoeirinha',
+  'passo','fundo','torres','alvorada','viamao','esteio','sapucaia','montenegro','carazinho','imbituba',
+  'sao','santa','maria','sul','do','da','de','dos','das','e','em','na','no','masculino','feminino'
+]);
+function extrairTokensSignificativos(nome) {
+  return normText(nome).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length >= 3 && !PALAVRAS_GENERICAS_NOME.has(w));
+}
+function nomesSaoCompativeis(membros) {
+  const comNome = membros.filter(m => normText(m.nome).length >= 2);
+  if (comNome.length <= 1) return true;
+  for (let i = 0; i < comNome.length; i++) {
+    for (let j = i + 1; j < comNome.length; j++) {
+      const a = normText(comNome[i].nome), b = normText(comNome[j].nome);
+      if (a === b || a.includes(b) || b.includes(a)) continue;
+      const ta = extrairTokensSignificativos(comNome[i].nome);
+      const tb = extrairTokensSignificativos(comNome[j].nome);
+      const bate = ta.some(wa => tb.some(wb => wa === wb || (wa.length >= 4 && wb.startsWith(wa)) || (wb.length >= 4 && wa.startsWith(wb))));
+      if (!bate) return false;
+    }
+  }
+  return true;
+}
+function pontuarClientePrincipal(c, countsVinculo) {
+  let pts = 0;
+  if (normalizarCpfCnpjChave(c.cpfCnpj)) pts += 50 + (onlyDigits(c.cpfCnpj).length === 14 ? 5 : 0);
+  if (c.instagram) pts += 20;
+  if (c.endereco) pts += 15;
+  if (c.cidade) pts += 15;
+  if (c.estado) pts += 5;
+  if (normalizarTelefoneChave(c.telefone)) pts += 12;
+  else if (normalizarTelefoneSemDdd(c.telefone)) pts += 4;
+  if (Array.isArray(c.ocorrencias) && c.ocorrencias.length) pts += 20;
+  pts += (countsVinculo[c.id] || 0) * 15;
+  pts += Math.min(10, (c.nome || '').trim().length * 0.1);
+  return pts;
+}
+
+function agruparClientesDuplicados(incluirSemDdd = true) {
+  const n = clientes.length;
+  if (n < 2) return [];
+
+  const prevPrincipais = {};
+  dupGruposAtuais.forEach(g => {
+    g.membros.forEach(m => { prevPrincipais[m.id] = g.principalId; });
+  });
+
+  const parent = Array.from({ length: n }, (_, i) => i);
+  const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[rb] = ra; };
+
+  const cpfMap = new Map(), telMap = new Map(), telSuffixMap = new Map(), semDddMap = new Map();
+  const motivosPorIdx = Array.from({ length: n }, () => new Set());
+
+  clientes.forEach((c, idx) => {
+    const cpfK = normalizarCpfCnpjChave(c.cpfCnpj);
+    if (cpfK) {
+      if (!cpfMap.has(cpfK)) cpfMap.set(cpfK, []);
+      cpfMap.get(cpfK).push(idx);
+    }
+    const telK = normalizarTelefoneChave(c.telefone);
+    if (telK) {
+      if (!telMap.has(telK)) telMap.set(telK, []);
+      telMap.get(telK).push(idx);
+      const suf = telK.slice(-8);
+      if (!telSuffixMap.has(suf)) telSuffixMap.set(suf, []);
+      telSuffixMap.get(suf).push(idx);
+    } else if (incluirSemDdd) {
+      const semK = normalizarTelefoneSemDdd(c.telefone);
+      if (semK) {
+        if (!semDddMap.has(semK)) semDddMap.set(semK, []);
+        semDddMap.get(semK).push(idx);
+      }
+    }
+  });
+
+  cpfMap.forEach(idxs => {
+    if (idxs.length < 2) return;
+    for (let i = 1; i < idxs.length; i++) union(idxs[0], idxs[i]);
+    idxs.forEach(i => motivosPorIdx[i].add('CPF/CNPJ'));
+  });
+  telMap.forEach(idxs => {
+    if (idxs.length < 2) return;
+    for (let i = 1; i < idxs.length; i++) union(idxs[0], idxs[i]);
+    idxs.forEach(i => motivosPorIdx[i].add('Telefone'));
+  });
+
+  if (incluirSemDdd) {
+    semDddMap.forEach((idxsSem, suf) => {
+      for (let i = 1; i < idxsSem.length; i++) {
+        const c1 = clientes[idxsSem[0]], c2 = clientes[idxsSem[i]];
+        if (!c1.cidade || !c2.cidade || normText(c1.cidade) === normText(c2.cidade)) {
+          union(idxsSem[0], idxsSem[i]);
+          motivosPorIdx[idxsSem[0]].add('Sem DDD');
+          motivosPorIdx[idxsSem[i]].add('Sem DDD');
+        }
+      }
+      const comDdd = telSuffixMap.get(suf) || [];
+      idxsSem.forEach(iSem => {
+        const cSem = clientes[iSem];
+        comDdd.forEach(iCom => {
+          const cCom = clientes[iCom];
+          if (!cSem.cidade || !cCom.cidade || normText(cSem.cidade) === normText(cCom.cidade)) {
+            union(iCom, iSem);
+            motivosPorIdx[iCom].add('Sem DDD');
+            motivosPorIdx[iSem].add('Sem DDD');
+          }
+        });
+      });
+    });
+  }
+
+  const countsVinculo = {};
+  ordens.forEach(o => { if (o.clienteId) countsVinculo[o.clienteId] = (countsVinculo[o.clienteId] || 0) + 1; });
+  agenda.forEach(a => { if (a.clienteId) countsVinculo[a.clienteId] = (countsVinculo[a.clienteId] || 0) + 1; });
+  espera.forEach(x => { if (x.clienteId) countsVinculo[x.clienteId] = (countsVinculo[x.clienteId] || 0) + 1; });
+
+  const compMap = new Map();
+  for (let i = 0; i < n; i++) {
+    const r = find(i);
+    if (!compMap.has(r)) compMap.set(r, { indices: [], motivos: new Set() });
+    compMap.get(r).indices.push(i);
+    motivosPorIdx[i].forEach(m => compMap.get(r).motivos.add(m));
+  }
+
+  const grupos = [];
+  compMap.forEach(({ indices, motivos }) => {
+    if (indices.length < 2) return;
+    const membros = indices.map(i => clientes[i]).sort((a, b) => pontuarClientePrincipal(b, countsVinculo) - pontuarClientePrincipal(a, countsVinculo));
+    if (grupoEstaIgnorado(membros)) return;
+
+    let principalId = membros[0].id;
+    const prev = membros.find(m => prevPrincipais[m.id] && membros.some(x => x.id === prevPrincipais[m.id]));
+    if (prev) principalId = prevPrincipais[prev.id];
+
+    const motivosArr = Array.from(motivos);
+    const temCpfIgual = motivosArr.includes('CPF/CNPJ');
+    const compativel = temCpfIgual || nomesSaoCompativeis(membros);
+    grupos.push({
+      id: uid(),
+      membros,
+      principalId,
+      motivos: motivosArr,
+      seguro: compativel,
+      countsVinculo
+    });
+  });
+
+  return grupos.sort((a, b) => (b.seguro ? 1 : 0) - (a.seguro ? 1 : 0) || b.membros.length - a.membros.length);
+}
+
+function calcularPreviewMesclagem(grupo, nomeEditado = '') {
+  const principal = grupo.membros.find(m => m.id === grupo.principalId) || grupo.membros[0];
+  const outros = grupo.membros.filter(m => m.id !== principal.id);
+  const ordenados = [principal, ...outros];
+
+  const firstNonEmpty = (campo) => {
+    for (const m of ordenados) {
+      const v = String(m[campo] || '').trim();
+      if (v) return v;
+    }
+    return '';
+  };
+
+  let cpfCnpj = '';
+  for (const m of ordenados) {
+    if (normalizarCpfCnpjChave(m.cpfCnpj)) { cpfCnpj = String(m.cpfCnpj).trim(); break; }
+  }
+  if (!cpfCnpj) cpfCnpj = firstNonEmpty('cpfCnpj');
+
+  let telefone = '';
+  for (const m of ordenados) {
+    if (normalizarTelefoneChave(m.telefone)) { telefone = String(m.telefone).trim(); break; }
+  }
+  if (!telefone) telefone = firstNonEmpty('telefone');
+
+  const instagram = firstNonEmpty('instagram');
+  const endereco = firstNonEmpty('endereco');
+  const cidade = titleCaseBr(firstNonEmpty('cidade'));
+  const estado = firstNonEmpty('estado').toUpperCase();
+
+  let lat = principal.lat, lng = principal.lng;
+  if (typeof lat !== 'number' || typeof lng !== 'number') {
+    const comCoord = ordenados.find(m => typeof m.lat === 'number' && typeof m.lng === 'number' && (!endereco || m.endereco === endereco));
+    if (comCoord) { lat = comCoord.lat; lng = comCoord.lng; }
+    else { lat = undefined; lng = undefined; }
+  }
+
+  const ocMap = new Map();
+  ordenados.forEach(m => {
+    (Array.isArray(m.ocorrencias) ? m.ocorrencias : []).forEach(oc => {
+      const key = oc.id || `${oc.data}|${oc.descricao}`;
+      if (!ocMap.has(key)) ocMap.set(key, oc);
+    });
+  });
+
+  const nomePrincipal = String(principal.nome || '').trim();
+  const nome = nomeEditado.trim() || nomePrincipal || firstNonEmpty('nome');
+
+  const resultado = {
+    ...principal,
+    nome, cpfCnpj, telefone, instagram, endereco, cidade, estado
+  };
+  if (typeof lat === 'number' && typeof lng === 'number') { resultado.lat = lat; resultado.lng = lng; }
+  else { delete resultado.lat; delete resultado.lng; }
+  if (ocMap.size) resultado.ocorrencias = Array.from(ocMap.values());
+  return resultado;
+}
+
+function abrirModalDuplicados() {
+  document.getElementById('duplicados-modal').classList.add('open');
+  renderModalDuplicados();
+}
+function fecharModalDuplicados() {
+  document.getElementById('duplicados-modal').classList.remove('open');
+}
+
+function renderModalDuplicados() {
+  const incluirSemDdd = document.getElementById('dup-incluir-sem-ddd')?.checked ?? true;
+  dupGruposAtuais = agruparClientesDuplicados(incluirSemDdd);
+
+  const totalRegistrosExtras = dupGruposAtuais.reduce((s, g) => s + (g.membros.length - 1), 0);
+  const segurosCount = dupGruposAtuais.filter(g => g.seguro).length;
+  const ambiguosCount = dupGruposAtuais.length - segurosCount;
+
+  document.getElementById('dup-resumo-titulo').textContent = dupGruposAtuais.length
+    ? `${dupGruposAtuais.length} grupo(s) encontrado(s) (${totalRegistrosExtras} cadastro(s) repetido(s))`
+    : '✅ Nenhum cadastro duplicado encontrado!';
+  document.getElementById('dup-resumo-sub').textContent = dupGruposAtuais.length
+    ? `${segurosCount} seguro(s) para mesclar • ${ambiguosCount} com nomes diferentes para revisar`
+    : 'Todos os clientes possuem CPF/CNPJ e telefones únicos.';
+
+  const btnSeguros = document.getElementById('dup-btn-mesclar-seguros');
+  btnSeguros.style.display = segurosCount > 0 ? 'inline-flex' : 'none';
+  btnSeguros.textContent = `⚡ Mesclar Todos os Seguros (${segurosCount})`;
+
+  const btnIgn = document.getElementById('dup-btn-reset-ignorados');
+  btnIgn.style.display = dupIgnoradosSet.size > 0 ? 'inline-flex' : 'none';
+
+  const listaEl = document.getElementById('dup-lista');
+  if (!dupGruposAtuais.length) {
+    listaEl.innerHTML = `<div class="empty-state">Tudo limpo por aqui! Não há clientes duplicados por CPF/CNPJ ou Telefone.</div>`;
+    return;
+  }
+
+  listaEl.innerHTML = dupGruposAtuais.map((g, idx) => {
+    const preview = calcularPreviewMesclagem(g);
+    const motivosBadges = g.motivos.map(m => `<span class="badge ${m === 'CPF/CNPJ' ? 'badge-concluida' : (m === 'Sem DDD' ? 'badge-sem-nf' : 'badge-agendado')}">${escapeHtml(m)}</span>`).join(' ');
+    const statusBadge = g.seguro
+      ? `<span class="badge badge-concluida">⚡ Mesclagem Segura</span>`
+      : `<span class="badge badge-cancelado">⚠️ Nomes diferentes — revisar</span>`;
+
+    const linhasHtml = g.membros.map(m => {
+      const isP = m.id === g.principalId;
+      const vinc = g.countsVinculo[m.id] || 0;
+      const meta = [
+        m.cpfCnpj ? `CPF/CNPJ: ${m.cpfCnpj}` : '',
+        m.telefone ? `Tel: ${m.telefone}` : '',
+        m.instagram ? `Insta: ${m.instagram}` : '',
+        [m.endereco, m.cidade, m.estado].filter(Boolean).join(', '),
+        vinc > 0 ? `🔗 ${vinc} vínculo(s) (OS/Agenda)` : ''
+      ].filter(Boolean).join(' • ');
+
+      return `<label class="dup-cli-row ${isP ? 'principal' : ''}">
+        <input type="radio" name="dup-pri-${idx}" ${isP ? 'checked' : ''} onchange="selecionarPrincipalDuplicado(${idx}, '${m.id}')" />
+        <div style="flex:1; min-width:0;">
+          <div><strong>${escapeHtml(m.nome || '(Sem nome)')}</strong> ${isP ? '<span class="badge badge-concluida" style="font-size:10px;">Principal</span>' : ''}</div>
+          <div style="font-size:11px; color:var(--muted); word-break:break-word;">${escapeHtml(meta || 'Sem detalhes')}</div>
+        </div>
+      </label>`;
+    }).join('');
+
+    const previewMeta = [
+      preview.cpfCnpj ? `📄 ${preview.cpfCnpj}` : '',
+      preview.telefone ? `📞 ${preview.telefone}` : '',
+      preview.instagram ? `📸 ${preview.instagram}` : '',
+      [preview.endereco, preview.cidade, preview.estado].filter(Boolean).join(', ')
+    ].filter(Boolean).join(' • ');
+
+    return `<div class="dup-group-card ${g.seguro ? '' : 'ambiguo'}">
+      <div class="dup-group-head">
+        <div class="btn-group">${motivosBadges} ${statusBadge}</div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-outline btn-sm" onclick="ignorarGrupoDuplicados(${idx})" title="Marcar como não duplicados (ex: 2 barbeiros do mesmo salão)">✕ Não são duplicados</button>
+          <button type="button" class="btn btn-success btn-sm" onclick="mesclarGrupoDuplicados(${idx})">🔗 Mesclar (${g.membros.length} → 1)</button>
+        </div>
+      </div>
+      <div class="dup-cli-rows">${linhasHtml}</div>
+      <div class="dup-preview-box">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+          <strong style="white-space:nowrap;">Resultado final (Nome):</strong>
+          <input type="text" id="dup-nome-${idx}" value="${escapeHtml(preview.nome)}" style="flex:1; min-width:200px; padding:3px 6px;" />
+        </div>
+        <div style="font-size:11px; color:var(--muted);">${escapeHtml(previewMeta || 'Sem outros dados')}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function selecionarPrincipalDuplicado(groupIdx, cliId) {
+  const g = dupGruposAtuais[groupIdx];
+  if (!g) return;
+  g.principalId = cliId;
+  renderModalDuplicados();
+}
+
+function ignorarGrupoDuplicados(groupIdx) {
+  const g = dupGruposAtuais[groupIdx];
+  if (!g) return;
+  for (let i = 0; i < g.membros.length; i++) {
+    for (let j = i + 1; j < g.membros.length; j++) {
+      dupIgnoradosSet.add(chaveParIgnorado(g.membros[i].id, g.membros[j].id));
+    }
+  }
+  salvarIgnoradosDuplicados();
+  renderModalDuplicados();
+  showToast('Grupo marcado como não duplicado.');
+}
+
+function limparIgnoradosDuplicados() {
+  dupIgnoradosSet.clear();
+  salvarIgnoradosDuplicados();
+  renderModalDuplicados();
+  showToast('Grupos ignorados restaurados para conferência.');
+}
+
+function prepararOperacoesMesclagemGrupo(g, nomeEditado = '') {
+  const cliFinal = calcularPreviewMesclagem(g, nomeEditado);
+  const removerIds = new Set(g.membros.filter(m => m.id !== cliFinal.id).map(m => m.id));
+  const ops = [];
+
+  ops.push({ type: 'set', ref: userRef().collection('clientes').doc(cliFinal.id), data: cliFinal });
+  removerIds.forEach(remId => {
+    ops.push({ type: 'delete', ref: userRef().collection('clientes').doc(remId) });
+  });
+
+  ordens.forEach(o => {
+    if (removerIds.has(o.clienteId)) {
+      const novoO = { ...o, clienteId: cliFinal.id };
+      ops.push({ type: 'set', ref: userRef().collection('ordens').doc(o.id), data: novoO });
+    }
+  });
+  agenda.forEach(a => {
+    if (removerIds.has(a.clienteId)) {
+      const novoA = { ...a, clienteId: cliFinal.id };
+      ops.push({ type: 'set', ref: userRef().collection('agenda').doc(a.id), data: novoA });
+    }
+  });
+  espera.forEach(x => {
+    if (removerIds.has(x.clienteId)) {
+      const novoX = { ...x, clienteId: cliFinal.id };
+      ops.push({ type: 'set', ref: userRef().collection('espera').doc(x.id), data: novoX });
+    }
+  });
+
+  return { cliFinal, removerIds, ops };
+}
+
+async function executarOperacoesEmLotes(ops) {
+  for (let i = 0; i < ops.length; i += 400) {
+    const batch = db.batch();
+    ops.slice(i, i + 400).forEach(op => {
+      if (op.type === 'set') batch.set(op.ref, op.data);
+      else if (op.type === 'delete') batch.delete(op.ref);
+    });
+    if (navigator.onLine) await batch.commit();
+    else batch.commit().catch(() => {});
+  }
+}
+
+async function mesclarGrupoDuplicados(groupIdx) {
+  if (!currentUser) return;
+  const g = dupGruposAtuais[groupIdx];
+  if (!g) return;
+
+  const nomeEditado = document.getElementById(`dup-nome-${groupIdx}`)?.value || '';
+  const { cliFinal, removerIds, ops } = prepararOperacoesMesclagemGrupo(g, nomeEditado);
+
+  const idxP = clientes.findIndex(c => c.id === cliFinal.id);
+  if (idxP !== -1) clientes[idxP] = cliFinal;
+  clientes = clientes.filter(c => !removerIds.has(c.id));
+  ordens.forEach(o => { if (removerIds.has(o.clienteId)) o.clienteId = cliFinal.id; });
+  agenda.forEach(a => { if (removerIds.has(a.clienteId)) a.clienteId = cliFinal.id; });
+  espera.forEach(x => { if (removerIds.has(x.clienteId)) x.clienteId = cliFinal.id; });
+
+  try {
+    await executarOperacoesEmLotes(ops);
+    showToast(`🔗 "${cliFinal.nome || 'Cliente'}" unificado (${g.membros.length} → 1)!`);
+  } catch {
+    showToast('Erro ao gravar mesclagem no banco.', 'error');
+  }
+  renderClientes();
+  renderOsList();
+  renderModalDuplicados();
+}
+
+async function mesclarTodosSegurosDuplicados() {
+  if (!currentUser) return;
+  const seguros = dupGruposAtuais.filter(g => g.seguro);
+  if (!seguros.length) { showToast('Nenhum grupo seguro para mesclar automaticamente.', 'warn'); return; }
+  const totalRemovidos = seguros.reduce((s, g) => s + (g.membros.length - 1), 0);
+  if (!confirm(`Mesclar automaticamente ${seguros.length} grupo(s) seguro(s)?\n\nIsso vai unificar os dados mais completos e remover ${totalRemovidos} cadastro(s) repetido(s), mantendo os vínculos com OS e Agenda.`)) return;
+
+  const btn = document.getElementById('dup-btn-mesclar-seguros');
+  btn.disabled = true; btn.textContent = '⏳ Mesclando...';
+
+  const todasOps = [];
+  const todosRemoverIds = new Set();
+  const atualizadosMap = new Map();
+  const redirectMap = new Map();
+
+  seguros.forEach(g => {
+    const idxReal = dupGruposAtuais.indexOf(g);
+    const nomeEditado = document.getElementById(`dup-nome-${idxReal}`)?.value || '';
+    const cliFinal = calcularPreviewMesclagem(g, nomeEditado);
+    atualizadosMap.set(cliFinal.id, cliFinal);
+    todasOps.push({ type: 'set', ref: userRef().collection('clientes').doc(cliFinal.id), data: cliFinal });
+    g.membros.forEach(m => {
+      if (m.id !== cliFinal.id) {
+        todosRemoverIds.add(m.id);
+        redirectMap.set(m.id, cliFinal.id);
+        todasOps.push({ type: 'delete', ref: userRef().collection('clientes').doc(m.id) });
+      }
+    });
+  });
+
+  ordens.forEach(o => {
+    if (redirectMap.has(o.clienteId)) {
+      o.clienteId = redirectMap.get(o.clienteId);
+      todasOps.push({ type: 'set', ref: userRef().collection('ordens').doc(o.id), data: o });
+    }
+  });
+  agenda.forEach(a => {
+    if (redirectMap.has(a.clienteId)) {
+      a.clienteId = redirectMap.get(a.clienteId);
+      todasOps.push({ type: 'set', ref: userRef().collection('agenda').doc(a.id), data: a });
+    }
+  });
+  espera.forEach(x => {
+    if (redirectMap.has(x.clienteId)) {
+      x.clienteId = redirectMap.get(x.clienteId);
+      todasOps.push({ type: 'set', ref: userRef().collection('espera').doc(x.id), data: x });
+    }
+  });
+
+  clientes = clientes
+    .filter(c => !todosRemoverIds.has(c.id))
+    .map(c => atualizadosMap.get(c.id) || c);
+
+  try {
+    await executarOperacoesEmLotes(todasOps);
+    showToast(`⚡ Pronto! ${seguros.length} grupo(s) mesclado(s) e ${totalRemovidos} duplicado(s) removido(s)!`);
+  } catch {
+    showToast('Erro ao mesclar lotes no banco.', 'error');
+  } finally {
+    btn.disabled = false;
+  }
+  renderClientes();
+  renderOsList();
+  renderModalDuplicados();
+}
 
 // ================= EXCEL =================
 function checkXlsxLoaded() { if (typeof XLSX === 'undefined') { showToast('Biblioteca Excel indisponível offline.', 'error'); return false; } return true; }
@@ -1168,7 +1748,7 @@ function handleSaveOs(e) { e.preventDefault(); salvarOsInternal(); }
 function resetOsForm() {
   document.getElementById('os-form').reset();
   ['os-edit-id','os-cliente-id','os-cli-busca','os-cli-instagram','os-cli-cidade','os-cli-estado'].forEach(id => document.getElementById(id).value = '');
-  osClienteTravadoId = ''; cnpjConsultadoOs = ''; document.getElementById('os-cli-resultados').classList.remove('open');
+  osClienteTravadoId = ''; osPermitirMesmoTelefone = false; cnpjConsultadoOs = ''; document.getElementById('os-cli-resultados').classList.remove('open');
   osNumeroSugerido = proximoNumeroOs(); document.getElementById('os-numero').value = osNumeroSugerido;
   document.getElementById('os-data').value = todayIso(); document.getElementById('os-status').value = 'Concluída - NF não emitida';
   document.getElementById('os-desconto').value = '0,00'; document.getElementById('os-form-title').textContent = 'Emitir Nova Ordem de Serviço';
@@ -1180,7 +1760,7 @@ function editOs(id) {
   document.getElementById('os-data').value = o.data || todayIso(); document.getElementById('os-status').value = OPCOES_STATUS.includes(o.status) ? o.status : 'Concluída - NF não emitida';
   document.getElementById('os-cliente-id').value = o.clienteId || ''; document.getElementById('os-cli-busca').value = '';
   const cliCad = o.clienteId ? clientes.find(c => c.id === o.clienteId) : null;
-  osClienteTravadoId = cliCad ? cliCad.id : '';
+  osClienteTravadoId = cliCad ? cliCad.id : ''; osPermitirMesmoTelefone = false;
   document.getElementById('os-cli-nome').value = o.cliente?.nome || ''; document.getElementById('os-cli-cpfcnpj').value = o.cliente?.cpfCnpj || '';
   document.getElementById('os-cli-telefone').value = o.cliente?.telefone || ''; document.getElementById('os-cli-instagram').value = o.cliente?.instagram || cliCad?.instagram || '';
   document.getElementById('os-cli-endereco').value = o.cliente?.endereco || ''; document.getElementById('os-cli-cidade').value = o.cliente?.cidade || '';
@@ -1203,13 +1783,18 @@ function onOsSearchInput() { osRenderLimit = PAGE_SIZE; renderOsList(); }
 function mostrarMaisOs() { osRenderLimit += PAGE_SIZE; renderOsList(); }
 function renderOsList() {
   const tbody = document.getElementById('os-list-tbody'), moreBox = document.getElementById('os-load-more');
-  const search = normText(document.getElementById('os-search').value), sf = document.getElementById('os-filter-status').value;
+  const qRaw = document.getElementById('os-search').value;
+  const search = normText(qRaw), searchDigits = onlyDigits(qRaw), searchTelKey = normalizarTelefoneChave(qRaw), sf = document.getElementById('os-filter-status').value;
   const filtradas = ordens.filter(o => {
     if (sf && o.status !== sf) return false;
-    if (!search) return true;
+    if (!search && !searchDigits) return true;
     const cliCad = o.clienteId ? clientes.find(c => c.id === o.clienteId) : null;
     const ig = o.cliente?.instagram || cliCad?.instagram || '';
-    return normText([o.numero, o.cliente?.nome, o.cliente?.cpfCnpj, ig, (o.itens||[]).map(i=>i.produto).join(' ')].join(' ')).includes(search);
+    const tel = o.cliente?.telefone || cliCad?.telefone || '';
+    const txtMatch = search && normText([o.numero, o.cliente?.nome, o.cliente?.cpfCnpj, tel, ig, (o.itens||[]).map(i=>i.produto).join(' ')].join(' ')).includes(search);
+    const digMatch = searchDigits.length >= 3 && (onlyDigits(o.cliente?.cpfCnpj).includes(searchDigits) || onlyDigits(tel).includes(searchDigits));
+    const telMatch = searchTelKey && normalizarTelefoneChave(tel) === searchTelKey;
+    return txtMatch || digMatch || telMatch;
   });
   const pendentesNf = ordens.filter(o => o.status === 'Concluída - NF não emitida').length;
   const errosDoc = ordens.filter(o => o.status === 'Concluída - Erro CPF/CNPJ').length;
@@ -1217,7 +1802,7 @@ function renderOsList() {
   if (!filtradas.length) { tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Nenhuma Ordem de Serviço encontrada.</td></tr>`; moreBox.style.display = 'none'; return; }
   tbody.innerHTML = filtradas.slice(0, osRenderLimit).map(o => {
     const isSemNf = o.status === 'Concluída - NF não emitida', isErroDoc = o.status === 'Concluída - Erro CPF/CNPJ';
-    const cliCad = (o.clienteId ? clientes.find(c => c.id === o.clienteId) : null) || encontrarClienteCorrespondente(o.cliente?.nome, o.cliente?.cpfCnpj);
+    const cliCad = (o.clienteId ? clientes.find(c => c.id === o.clienteId) : null) || encontrarClienteCorrespondente(o.cliente?.nome, o.cliente?.cpfCnpj, o.cliente?.telefone);
     const igRaw = o.cliente?.instagram || cliCad?.instagram || '';
     const cpfHtml = o.cliente?.cpfCnpj ? `<div style="font-size:0.78rem; color:var(--muted); cursor:pointer; margin-top:2px;" onclick="copiarCpfOs('${o.id}')" title="Toque para copiar CPF/CNPJ">📋 ${escapeHtml(o.cliente.cpfCnpj)}</div>` : '';
     const igHtml = igRaw ? `<div>${renderInstagramBadge(igRaw)}</div>` : '';
@@ -1334,7 +1919,7 @@ function renderHorariosDoDia() {
       const cls = a.status === 'Atendido' ? 'atendido' : (a.status === 'Cancelado' ? 'cancelado' : '');
       const meta = [a.servico, a.telefone, a.endereco, a.observacao].filter(Boolean).join(' • ');
       const hasTel = onlyDigits(a.telefone).length >= 10;
-      const cliCad = (a.clienteId && clientes.find(c => c.id === a.clienteId)) || clientes.find(c => normText(c.nome) === normText(a.clienteNome));
+      const cliCad = (a.clienteId && clientes.find(c => c.id === a.clienteId)) || encontrarClienteCorrespondente(a.clienteNome, '', a.telefone);
       const igHtml = cliCad?.instagram ? `<div style="margin-top:3px;">${renderInstagramBadge(cliCad.instagram)}</div>` : '';
       const nomeCliHtml = cliCad
         ? `<span class="cli-name-link" onclick="abrirFichaCliente('${cliCad.id}')" title="Abrir Ficha do Cliente">${escapeHtml(a.clienteNome)}</span>`
@@ -1416,7 +2001,7 @@ function deleteAgenda(id) { if (!confirm('Remover este agendamento?')) return; u
 function gerarOsDaAgenda(id) {
   const a = agenda.find(i => i.id === id); if (!a) return;
   switchTab('os'); resetOsForm(); document.getElementById('os-data').value = a.data || todayIso();
-  const cli = (a.clienteId && clientes.find(c => c.id === a.clienteId)) || clientes.find(c => normText(c.nome) === normText(a.clienteNome));
+  const cli = (a.clienteId && clientes.find(c => c.id === a.clienteId)) || encontrarClienteCorrespondente(a.clienteNome, '', a.telefone);
   if (cli) aplicarClienteNaOs(cli.id);
   else { document.getElementById('os-cli-nome').value = a.clienteNome || ''; document.getElementById('os-cli-telefone').value = a.telefone || ''; document.getElementById('os-cli-endereco').value = a.endereco || ''; verificarClienteExistenteOs(); }
   document.getElementById('os-obs').value = a.observacao || '';
@@ -1469,7 +2054,7 @@ ${texto}`;
     const arr = JSON.parse(matchJson[0]);
     if (!Array.isArray(arr) || !arr.length) throw new Error('Nenhuma visita identificada.');
     roteiroIaLista = arr.map((it, idx) => {
-      const cliMatch = clientes.find(c => normText(c.nome) === normText(it.clienteNome) || (it.clienteNome && normText(c.nome).includes(normText(it.clienteNome))));
+      const cliMatch = encontrarClienteCorrespondente(it.clienteNome, '', it.telefone) || clientes.find(c => it.clienteNome && normText(c.nome).includes(normText(it.clienteNome)));
       return {
         id: uid() + idx,
         data: (it.data && /^\d{4}-\d{2}-\d{2}$/.test(it.data)) ? it.data : dataPadrao,
@@ -1515,6 +2100,7 @@ async function confirmarSalvarRoteiroIa() {
   } catch { showToast('Erro ao salvar roteiro.', 'error'); }
   finally { btn.disabled = false; btn.textContent = '💾 Salvar Tudo na Agenda'; }
 }
+
 // ================= LISTA DE ESPERA / CHAMADOS =================
 function atualizarBadgeEspera() {
   const badge = document.getElementById('nav-espera-badge');
@@ -1630,7 +2216,7 @@ function abrirWhatsAppEspera(id) {
 
 function agendarDaEspera(id) {
   const x = espera.find(i => i.id === id); if (!x) return;
-  const cli = (x.clienteId && clientes.find(c => c.id === x.clienteId)) || clientes.find(c => normText(c.nome) === normText(x.clienteNome));
+  const cli = (x.clienteId && clientes.find(c => c.id === x.clienteId)) || encontrarClienteCorrespondente(x.clienteNome, '', x.telefone);
   switchTab('agenda');
   abrirModalAgenda(agDiaSel, '09:00');
   document.getElementById('ag-espera-id').value = x.id;
@@ -1646,7 +2232,7 @@ function agendarDaEspera(id) {
 function gerarOsDaEspera(id) {
   const x = espera.find(i => i.id === id); if (!x) return;
   switchTab('os'); resetOsForm();
-  const cli = (x.clienteId && clientes.find(c => c.id === x.clienteId)) || clientes.find(c => normText(c.nome) === normText(x.clienteNome));
+  const cli = (x.clienteId && clientes.find(c => c.id === x.clienteId)) || encontrarClienteCorrespondente(x.clienteNome, '', x.telefone);
   if (cli) aplicarClienteNaOs(cli.id);
   else {
     document.getElementById('os-cli-nome').value = x.clienteNome || '';
@@ -1728,7 +2314,7 @@ function renderEspera() {
     const locTxt = [x.cidade, x.estado].filter(Boolean).join(' - ') || 'Sem cidade';
     const meta = [x.servico, x.telefone, x.observacao].filter(Boolean).join(' • ');
     const hasTel = onlyDigits(x.telefone).length >= 10;
-    const cliCad = (x.clienteId && clientes.find(c => c.id === x.clienteId)) || clientes.find(c => normText(c.nome) === normText(x.clienteNome));
+    const cliCad = (x.clienteId && clientes.find(c => c.id === x.clienteId)) || encontrarClienteCorrespondente(x.clienteNome, '', x.telefone);
     const nomeHtml = cliCad
       ? `<span class="cli-name-link" onclick="abrirFichaCliente('${cliCad.id}')" title="Abrir Ficha do Cliente">${escapeHtml(x.clienteNome)}</span>`
       : escapeHtml(x.clienteNome);
@@ -1758,7 +2344,7 @@ function renderEspera() {
 
 // ================= MAPA RÁPIDO (OSM + CANVAS + PROSPECÇÃO ROXA) =================
 function obterRegioesMapa() {
-  const { mapId, mapCpf, mapNome } = calcularResumoClientes();
+  const { mapId, mapCpf, mapTel, mapNome } = calcularResumoClientes();
   const regioesMap = new Map();
 
   clientes.forEach(c => {
@@ -1771,7 +2357,7 @@ function obterRegioesMapa() {
     const reg = regioesMap.get(key);
     if (!reg.estado && c.estado) reg.estado = String(c.estado).trim().toUpperCase();
 
-    const st = mapId[c.id] || mapCpf[onlyDigits(c.cpfCnpj)] || mapNome[normText(c.nome)];
+    const st = mapId[c.id] || mapCpf[normalizarCpfCnpjChave(c.cpfCnpj)] || mapTel[normalizarTelefoneChave(c.telefone)] || mapNome[normText(c.nome)];
     const ultimaCli = st?.ultima || '';
     const totalCli = st?.total || 0;
     const diasCli = diasDesde(ultimaCli);
@@ -2325,9 +2911,8 @@ function abrirCampanhaDaCidade(cityKey) {
 // ================= PROSPECÇÃO ROXA (OVERPASS PARALELO + PHOTON FALLBACK) =================
 function ehEstabelecimentoJaCliente(nomeEst, telEst, latEst, lngEst, cidEst) {
   const nEst = normText(nomeEst);
-  const telDig = onlyDigits(telEst);
   return clientes.some(c => {
-    if (telDig.length >= 8 && onlyDigits(c.telefone).endsWith(telDig.slice(-8))) return true;
+    if (telefonesIguais(c.telefone, telEst, false)) return true;
     const nCli = normText(c.nome);
     if (nEst.length >= 4 && nCli.length >= 4) {
       const mesmoNome = nCli === nEst || nCli.includes(nEst) || nEst.includes(nCli);
@@ -2645,6 +3230,7 @@ function abrirBuscaGoogleMapsRegiao() {
     window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, '_blank');
   }
 }
+
 // ================= GASTOS =================
 function resetGastoForm() {
   document.getElementById('gasto-form').reset(); document.getElementById('gasto-edit-id').value = '';
@@ -2948,9 +3534,9 @@ function montarContextoNegocioResumo() {
   };
   const porDiaSem = DIAS_SEMANA.map((nome) => ({ dia: nome, total: 0, qtd: 0 }));
   ordens.forEach(o => { if (!o.data) return; const [y, m, d] = o.data.split('-').map(Number), dw = new Date(y, m - 1, d).getDay(); if (!isNaN(dw)) { porDiaSem[dw].total += Number(o.total) || 0; porDiaSem[dw].qtd++; } });
-  const { mapId, mapCpf, mapNome } = calcularResumoClientes();
+  const { mapId, mapCpf, mapTel, mapNome } = calcularResumoClientes();
   const listaStats = clientes.map(c => {
-    const st = mapId[c.id] || mapCpf[onlyDigits(c.cpfCnpj)] || mapNome[normText(c.nome)]; if (!st) return null;
+    const st = mapId[c.id] || mapCpf[normalizarCpfCnpjChave(c.cpfCnpj)] || mapTel[normalizarTelefoneChave(c.telefone)] || mapNome[normText(c.nome)]; if (!st) return null;
     return { nome: (c.nome || 'Cliente').slice(0, 45), cidade: [c.cidade, c.estado].filter(Boolean).join('-'), qtdOS: st.qtd, totalGasto: Number(st.total.toFixed(2)), ultimaVisita: formatDateBr(st.ultima), diasSemRetorno: diasDesde(st.ultima) };
   }).filter(Boolean);
   const reativar = listaStats.filter(x => x.diasSemRetorno >= 60).sort((a, b) => b.totalGasto - a.totalGasto).slice(0, 12);
@@ -3259,6 +3845,7 @@ function restaurarBackupJson(event) {
 
 function init() {
   aplicarTema(localStorage.getItem(DARK_MODE_KEY) === '1');
+  carregarIgnoradosDuplicados();
   try { mapaCidadesCache = JSON.parse(localStorage.getItem(MAPA_CACHE_KEY) || '{}'); } catch { mapaCidadesCache = {}; }
   const savedEmail = localStorage.getItem(SAVED_EMAIL_KEY); if (savedEmail) document.getElementById('auth-email').value = savedEmail;
   document.getElementById('rel-mes').value = String(new Date().getMonth() + 1).padStart(2, '0');
