@@ -9,8 +9,6 @@ const NOMES_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julh
 const DIAS_SEMANA = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
 const PAGE_SIZE = 50;
 const GEMINI_CADEIA_MODELOS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'];
-const CARTO_TILES_LIGHT = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const CARTO_TILES_DARK = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBcAO-bxcUZLUdUBdBVB3Q0wO7Wsxi1XfE",
@@ -42,10 +40,10 @@ async function installPwa() {
 }
 
 let currentUser = null, authMode = 'login', relModo = 'mes';
-let clientes = [], ordens = [], agenda = [], gastos = [], empresa = {}, osItens = [];
+let clientes = [], ordens = [], agenda = [], gastos = [], espera = [], empresa = {}, osItens = [];
 let osRenderLimit = PAGE_SIZE, cliRenderLimit = PAGE_SIZE, gastoRenderLimit = PAGE_SIZE;
-let pendingClientes = false, pendingOrdens = false, pendingAgenda = false, pendingGastos = false, estavaPendente = false;
-let unsubClientes = null, unsubOrdens = null, unsubAgenda = null, unsubGastos = null, unsubEmpresa = null, unsubMapa = null;
+let pendingClientes = false, pendingOrdens = false, pendingAgenda = false, pendingGastos = false, pendingEspera = false, estavaPendente = false;
+let unsubClientes = null, unsubOrdens = null, unsubAgenda = null, unsubGastos = null, unsubEspera = null, unsubEmpresa = null, unsubMapa = null;
 let agMesAtual = new Date().getMonth(), agAnoAtual = new Date().getFullYear(), agDiaSel = toIsoDate(new Date());
 let osNumeroSugerido = '', osClienteTravadoId = '', cnpjConsultadoCli = '', cnpjConsultadoOs = '';
 let gemHistorico = [], gemRespostasTexto = {}, gemOcupado = false;
@@ -54,7 +52,7 @@ let mapaCidadesCache = {}, leafletMap = null, mapaTileLayer = null, mapaLayerCid
 let mapaRegiaoSelecionada = '', mapaGeocodingAtivo = false, mapaPinandoRuas = false;
 let mapaProspects = [], mapaProspectsBuscando = false, mapaPinAtivoId = '';
 let mapaClienteMarkers = {}, mapaProspectMarkers = {};
-let fichaClienteAtualId = '';
+let fichaClienteAtualId = '', espCidadeFiltro = '';
 const chartInstances = { diario: null, semanal: null, mensal: null, anual: null, status: null, fichaEvolucao: null, fichaDivisao: null };
 
 // ================= UTILITÁRIOS & TEMA =================
@@ -293,12 +291,12 @@ function toggleStatusErroDoc(id) {
 // ================= AUTH & SINCRONIZAÇÃO =================
 function atualizarPillStatus() {
   const pill = document.getElementById('cloud-status-pill'); if (!pill) return;
-  const temPend = pendingClientes || pendingOrdens || pendingAgenda || pendingGastos;
+  const temPend = pendingClientes || pendingOrdens || pendingAgenda || pendingGastos || pendingEspera;
   if (!navigator.onLine) { pill.className = 'cloud-pill offline'; pill.textContent = temPend ? '📴 Offline (Na fila)' : '📴 Modo Offline'; if (temPend) estavaPendente = true; }
   else if (temPend) { pill.className = 'cloud-pill syncing'; pill.textContent = '🔄 Sincronizando...'; estavaPendente = true; }
   else { pill.className = 'cloud-pill online'; pill.textContent = '☁️ Nuvem Conectada'; if (estavaPendente) { estavaPendente = false; showToast('☁️ Tudo sincronizado com a nuvem!'); } }
 }
-window.addEventListener('online', () => { atualizarPillStatus(); showToast((pendingClientes || pendingOrdens || pendingAgenda || pendingGastos) ? '🌐 Internet voltou! Enviando dados...' : '🌐 Internet conectada!'); });
+window.addEventListener('online', () => { atualizarPillStatus(); showToast((pendingClientes || pendingOrdens || pendingAgenda || pendingGastos || pendingEspera) ? '🌐 Internet voltou! Enviando dados...' : '🌐 Internet conectada!'); });
 window.addEventListener('offline', () => { atualizarPillStatus(); showToast('📴 Sem internet — tudo salvo no aparelho!', 'warn'); });
 
 auth.onAuthStateChanged((user) => {
@@ -360,10 +358,10 @@ function logout() {
 }
 function userRef() { return db.collection('usuarios').doc(currentUser.uid); }
 function pararEscutaNuvem() {
-  [unsubClientes, unsubOrdens, unsubAgenda, unsubGastos, unsubEmpresa, unsubMapa].forEach(u => { if (u) u(); });
-  clientes = []; ordens = []; agenda = []; gastos = []; empresa = {};
-  osClienteTravadoId = ''; fichaClienteAtualId = ''; mapaRegiaoSelecionada = ''; mapaProspects = []; mapaPinAtivoId = '';
-  pendingClientes = false; pendingOrdens = false; pendingAgenda = false; pendingGastos = false;
+  [unsubClientes, unsubOrdens, unsubAgenda, unsubGastos, unsubEspera, unsubEmpresa, unsubMapa].forEach(u => { if (u) u(); });
+  clientes = []; ordens = []; agenda = []; gastos = []; espera = []; empresa = {};
+  osClienteTravadoId = ''; fichaClienteAtualId = ''; mapaRegiaoSelecionada = ''; mapaProspects = []; mapaPinAtivoId = ''; espCidadeFiltro = '';
+  pendingClientes = false; pendingOrdens = false; pendingAgenda = false; pendingGastos = false; pendingEspera = false;
 }
 function iniciarEscutaNuvem(uid) {
   pararEscutaNuvem();
@@ -373,6 +371,7 @@ function iniciarEscutaNuvem(uid) {
     clientes = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
     renderClientes(); renderOsList(); verificarClienteExistenteOs();
     if (document.getElementById('tab-agenda').classList.contains('active')) renderAgenda();
+    if (document.getElementById('tab-espera').classList.contains('active')) renderEspera();
     if (document.getElementById('tab-mapa').classList.contains('active')) renderMapaTab(false);
     if (fichaClienteAtualId && document.getElementById('cliente-ficha-modal').classList.contains('open')) renderFichaCliente(fichaClienteAtualId);
   }, () => showToast('Erro de permissão no banco.', 'error'));
@@ -402,6 +401,13 @@ function iniciarEscutaNuvem(uid) {
     if (document.getElementById('tab-relatorios').classList.contains('active')) renderRelatorios();
   });
 
+  unsubEspera = ref.collection('espera').onSnapshot({ includeMetadataChanges: true }, (snap) => {
+    pendingEspera = snap.metadata.hasPendingWrites; atualizarPillStatus();
+    espera = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (a.data || '').localeCompare(b.data || '') || (a.criadoEm || 0) - (b.criadoEm || 0));
+    atualizarBadgeEspera();
+    if (document.getElementById('tab-espera').classList.contains('active')) renderEspera();
+  });
+
   unsubEmpresa = ref.collection('config').doc('empresa').onSnapshot((doc) => {
     empresa = doc.exists ? doc.data() : {}; loadEmpresaForm();
   });
@@ -422,6 +428,7 @@ function switchTab(tabName) {
   if (btn) btn.classList.add('active');
   if (tabName === 'relatorios') { popularAnosRelatorio(); renderRelatorios(); }
   if (tabName === 'agenda') renderAgenda();
+  if (tabName === 'espera') renderEspera();
   if (tabName === 'gastos') renderGastos();
   if (tabName === 'mapa') setTimeout(() => renderMapaTab(true), 60);
 }
@@ -1039,7 +1046,7 @@ function salvarClienteDaOs(silencioso = false) {
   return id;
 }
 document.addEventListener('click', (e) => {
-  [['os-cli-busca','os-cli-resultados'],['ag-cli-busca','ag-cli-resultados']].forEach(([inp, res]) => {
+  [['os-cli-busca','os-cli-resultados'],['ag-cli-busca','ag-cli-resultados'],['esp-cli-busca','esp-cli-resultados']].forEach(([inp, res]) => {
     const box = document.getElementById(res), el = document.getElementById(inp);
     if (box && el && !el.parentElement.contains(e.target)) box.classList.remove('open');
   });
@@ -1298,7 +1305,7 @@ function renderHorariosDoDia() {
   }).join('');
 }
 function abrirModalAgenda(data, hora) {
-  document.getElementById('ag-modal-title').textContent = 'Agendar Cliente'; document.getElementById('ag-edit-id').value = ''; document.getElementById('ag-cli-id').value = '';
+  document.getElementById('ag-modal-title').textContent = 'Agendar Cliente'; document.getElementById('ag-edit-id').value = ''; document.getElementById('ag-cli-id').value = ''; document.getElementById('ag-espera-id').value = '';
   document.getElementById('ag-data').value = data || agDiaSel; document.getElementById('ag-hora').value = hora || '09:00';
   document.getElementById('ag-cli-busca').value = ''; document.getElementById('ag-cli-resultados').classList.remove('open');
   document.getElementById('ag-cli-nome').value = ''; document.getElementById('ag-cli-tel').value = ''; document.getElementById('ag-cli-end').value = '';
@@ -1342,6 +1349,12 @@ function handleSaveAgenda(e) {
   };
   agDiaSel = dados.data; const p = dados.data.split('-'); if (p.length === 3) { agAnoAtual = Number(p[0]); agMesAtual = Number(p[1]) - 1; }
   userRef().collection('agenda').doc(id).set(dados).catch(() => showToast('Erro ao salvar na agenda.', 'error'));
+  const espId = document.getElementById('ag-espera-id').value;
+  if (espId) {
+    const espItem = espera.find(x => x.id === espId);
+    if (espItem) userRef().collection('espera').doc(espId).set({ ...espItem, status: 'Agendado' }).catch(() => {});
+    document.getElementById('ag-espera-id').value = '';
+  }
   fecharModalAgenda(); showToast(navigator.onLine ? 'Horário salvo na agenda!' : 'Salvo no aparelho!', navigator.onLine ? 'success' : 'warn');
 }
 function toggleStatusAgenda(id) { const a = agenda.find(i => i.id === id); if (!a) return; userRef().collection('agenda').doc(id).set({ ...a, status: a.status === 'Atendido' ? 'Agendado' : 'Atendido' }).catch(() => {}); }
@@ -1448,8 +1461,248 @@ async function confirmarSalvarRoteiroIa() {
   } catch { showToast('Erro ao salvar roteiro.', 'error'); }
   finally { btn.disabled = false; btn.textContent = '💾 Salvar Tudo na Agenda'; }
 }
+// ================= LISTA DE ESPERA / CHAMADOS =================
+function atualizarBadgeEspera() {
+  const badge = document.getElementById('nav-espera-badge');
+  if (!badge) return;
+  const qtd = espera.filter(x => x.status === 'Aguardando').length;
+  badge.textContent = qtd;
+  badge.style.display = qtd > 0 ? 'inline-block' : 'none';
+}
 
-// ================= MAPA RÁPIDO (CARTO + CANVAS + PROSPECÇÃO ROXA) =================
+function resetEsperaForm() {
+  const form = document.getElementById('espera-form');
+  if (form) form.reset();
+  document.getElementById('esp-edit-id').value = '';
+  document.getElementById('esp-cli-id').value = '';
+  document.getElementById('esp-cli-busca').value = '';
+  document.getElementById('esp-cli-resultados').classList.remove('open');
+  document.getElementById('esp-data').value = todayIso();
+  document.getElementById('esp-servico').value = 'Afiação de Tesouras';
+  document.getElementById('esp-prioridade').value = 'Normal';
+  document.getElementById('esp-form-title').textContent = '⏳ Adicionar à Lista de Espera';
+  document.getElementById('esp-submit-btn').textContent = '⏳ Salvar na Lista de Espera';
+}
+
+function buscarClientesEspera() {
+  const qRaw = document.getElementById('esp-cli-busca').value.trim();
+  const box = document.getElementById('esp-cli-resultados');
+  if (!qRaw) { box.classList.remove('open'); box.innerHTML = ''; return; }
+  const enc = filtrarClientesRapido(qRaw);
+  box.innerHTML = !enc.length
+    ? `<div class="cli-result-item" onclick="usarTermoBuscaEspera()"><span class="cli-result-name" style="color:#9a3412;">🆕 Usar "${escapeHtml(qRaw)}"</span><span class="cli-result-meta">Ainda não cadastrado — preencher manualmente</span></div>`
+    : enc.map(c => `<div class="cli-result-item" onclick="selecionarClienteEspera('${c.id}')"><span class="cli-result-name">${escapeHtml(c.nome)||'(Sem nome)'}</span><span class="cli-result-meta">${escapeHtml([c.telefone,c.cidade,c.estado].filter(Boolean).join(' • '))}</span></div>`).join('');
+  box.classList.add('open');
+}
+
+function usarTermoBuscaEspera() {
+  document.getElementById('esp-cli-nome').value = document.getElementById('esp-cli-busca').value.trim();
+  document.getElementById('esp-cli-resultados').classList.remove('open');
+  document.getElementById('esp-cidade').focus();
+}
+
+function selecionarClienteEspera(id) {
+  const c = clientes.find(x => x.id === id); if (!c) return;
+  document.getElementById('esp-cli-id').value = c.id;
+  document.getElementById('esp-cli-nome').value = c.nome || '';
+  document.getElementById('esp-cidade').value = c.cidade || '';
+  document.getElementById('esp-estado').value = c.estado || '';
+  document.getElementById('esp-tel').value = c.telefone || '';
+  document.getElementById('esp-cli-busca').value = '';
+  document.getElementById('esp-cli-resultados').classList.remove('open');
+}
+
+function handleSaveEspera(e) {
+  e.preventDefault(); if (!currentUser) return;
+  const editId = document.getElementById('esp-edit-id').value;
+  const id = editId || uid();
+  const ex = editId ? espera.find(x => x.id === editId) : null;
+  const dados = {
+    id,
+    clienteId: document.getElementById('esp-cli-id').value,
+    clienteNome: document.getElementById('esp-cli-nome').value.trim(),
+    cidade: titleCaseBr(document.getElementById('esp-cidade').value.trim()),
+    estado: document.getElementById('esp-estado').value.trim().toUpperCase(),
+    telefone: document.getElementById('esp-tel').value.trim(),
+    servico: document.getElementById('esp-servico').value,
+    prioridade: document.getElementById('esp-prioridade').value,
+    data: document.getElementById('esp-data').value || todayIso(),
+    observacao: document.getElementById('esp-obs').value.trim(),
+    status: ex?.status || 'Aguardando',
+    criadoEm: ex?.criadoEm || Date.now()
+  };
+  userRef().collection('espera').doc(id).set(dados).catch(() => showToast('Erro ao salvar na espera.', 'error'));
+  showToast(navigator.onLine ? (editId ? 'Registro atualizado!' : 'Cliente salvo na lista de espera!') : 'Salvo no aparelho!', navigator.onLine ? 'success' : 'warn');
+  resetEsperaForm();
+}
+
+function editEspera(id) {
+  const x = espera.find(i => i.id === id); if (!x) return;
+  document.getElementById('esp-edit-id').value = x.id;
+  document.getElementById('esp-cli-id').value = x.clienteId || '';
+  document.getElementById('esp-cli-nome').value = x.clienteNome || '';
+  document.getElementById('esp-cidade').value = x.cidade || '';
+  document.getElementById('esp-estado').value = x.estado || '';
+  document.getElementById('esp-tel').value = x.telefone || '';
+  document.getElementById('esp-servico').value = x.servico || 'Afiação de Tesouras';
+  document.getElementById('esp-prioridade').value = x.prioridade || 'Normal';
+  document.getElementById('esp-data').value = x.data || todayIso();
+  document.getElementById('esp-obs').value = x.observacao || '';
+  document.getElementById('esp-form-title').textContent = 'Editar Lista de Espera';
+  document.getElementById('esp-submit-btn').textContent = '💾 Atualizar Registro';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function toggleStatusEspera(id) {
+  const x = espera.find(i => i.id === id); if (!x) return;
+  const novoStatus = x.status === 'Resolvido' ? 'Aguardando' : 'Resolvido';
+  userRef().collection('espera').doc(id).set({ ...x, status: novoStatus }).catch(() => showToast('Erro ao atualizar.', 'error'));
+  showToast(novoStatus === 'Resolvido' ? 'Marcado como resolvido!' : 'Voltou para aguardando.');
+}
+
+function deleteEspera(id) {
+  if (!confirm('Remover este cliente da lista de espera?')) return;
+  userRef().collection('espera').doc(id).delete().catch(() => showToast('Erro ao excluir.', 'error'));
+  showToast('Removido da lista de espera.');
+}
+
+function abrirWhatsAppEspera(id) {
+  const x = espera.find(i => i.id === id); if (!x) return;
+  const nome = (x.clienteNome || '').split(' ')[0] || 'tudo bem';
+  const loc = x.cidade ? ` em ${x.cidade}` : '';
+  const ass = empresa.nome ? `\n_${empresa.nome}_` : '';
+  abrirWhatsApp(x.telefone, `Olá ${nome}, tudo bem? Estou organizando minha rota${loc} e lembrei que você tinha me chamado para ${x.servico}. Podemos combinar um horário?${ass}`);
+}
+
+function agendarDaEspera(id) {
+  const x = espera.find(i => i.id === id); if (!x) return;
+  const cli = (x.clienteId && clientes.find(c => c.id === x.clienteId)) || clientes.find(c => normText(c.nome) === normText(x.clienteNome));
+  switchTab('agenda');
+  abrirModalAgenda(agDiaSel, '09:00');
+  document.getElementById('ag-espera-id').value = x.id;
+  document.getElementById('ag-cli-id').value = cli?.id || x.clienteId || '';
+  document.getElementById('ag-cli-nome').value = x.clienteNome || '';
+  document.getElementById('ag-cli-tel').value = x.telefone || cli?.telefone || '';
+  document.getElementById('ag-cli-end').value = cli ? [cli.endereco, cli.cidade, cli.estado].filter(Boolean).join(', ') : [x.cidade, x.estado].filter(Boolean).join(' - ');
+  document.getElementById('ag-servico').value = x.servico || 'Afiação de Tesouras';
+  document.getElementById('ag-obs').value = x.observacao || '';
+  showToast('Escolha o dia/horário e salve — ele sairá da espera sozinho!');
+}
+
+function gerarOsDaEspera(id) {
+  const x = espera.find(i => i.id === id); if (!x) return;
+  switchTab('os'); resetOsForm();
+  const cli = (x.clienteId && clientes.find(c => c.id === x.clienteId)) || clientes.find(c => normText(c.nome) === normText(x.clienteNome));
+  if (cli) aplicarClienteNaOs(cli.id);
+  else {
+    document.getElementById('os-cli-nome').value = x.clienteNome || '';
+    document.getElementById('os-cli-telefone').value = x.telefone || '';
+    document.getElementById('os-cli-cidade').value = x.cidade || '';
+    document.getElementById('os-cli-estado').value = x.estado || '';
+    verificarClienteExistenteOs();
+  }
+  document.getElementById('os-obs').value = x.observacao || '';
+  osItens = x.servico === 'Afiação + Venda'
+    ? [{ id:uid(), produto:'Afiação de Tesouras', qtd:1, valorUnit:'' }, { id:uid(), produto:'Vendas de Tesouras', qtd:1, valorUnit:'' }]
+    : [{ id:uid(), produto: OPCOES_SERVICO.includes(x.servico) ? x.servico : OPCOES_SERVICO[0], qtd:1, valorUnit:'' }];
+  renderOsItens(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  showToast('Dados trazidos da Lista de Espera!');
+}
+
+function selecionarCidadeEspera(cityKey) {
+  espCidadeFiltro = cityKey;
+  renderEspera();
+}
+
+function renderEspera() {
+  atualizarBadgeEspera();
+  const aguardando = espera.filter(x => x.status === 'Aguardando');
+  const urgentes = aguardando.filter(x => x.prioridade === 'Urgente');
+  const cidadesMap = new Map();
+  aguardando.forEach(x => {
+    const raw = String(x.cidade || 'Sem cidade').trim();
+    const norm = normText(raw);
+    if (!cidadesMap.has(norm)) cidadesMap.set(norm, { norm, label: titleCaseBr(raw), count: 0 });
+    cidadesMap.get(norm).count++;
+  });
+  const cidadesLista = Array.from(cidadesMap.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+  if (espCidadeFiltro && !cidadesMap.has(espCidadeFiltro)) espCidadeFiltro = '';
+
+  document.getElementById('esp-kpi-aguardando').textContent = aguardando.length;
+  document.getElementById('esp-kpi-aguardando-sub').textContent = `${espera.length} registro(s) no total`;
+  document.getElementById('esp-kpi-cidades').textContent = cidadesLista.length;
+  document.getElementById('esp-kpi-urgentes').textContent = urgentes.length;
+
+  const chipsEl = document.getElementById('esp-cidades-chips');
+  if (cidadesLista.length) {
+    chipsEl.innerHTML = `<button type="button" class="espera-chip ${!espCidadeFiltro ? 'active' : ''}" data-city="" onclick="selecionarCidadeEspera(this.dataset.city)">Todas (${aguardando.length})</button>` +
+      cidadesLista.map(c => `<button type="button" class="espera-chip ${espCidadeFiltro === c.norm ? 'active' : ''}" data-city="${escapeHtml(c.norm)}" onclick="selecionarCidadeEspera(this.dataset.city)">📍 ${escapeHtml(c.label)} (${c.count})</button>`).join('');
+  } else chipsEl.innerHTML = '';
+
+  const sf = document.getElementById('esp-filter-status').value;
+  const q = normText(document.getElementById('esp-search').value);
+  const ordemStatus = { 'Aguardando': 0, 'Agendado': 1, 'Resolvido': 2 };
+
+  const filtrados = espera.filter(x => {
+    if (sf && x.status !== sf) return false;
+    if (espCidadeFiltro && normText(x.cidade || 'Sem cidade') !== espCidadeFiltro) return false;
+    if (q && !normText([x.clienteNome, x.cidade, x.estado, x.telefone, x.servico, x.observacao].join(' ')).includes(q)) return false;
+    return true;
+  }).sort((a, b) => {
+    const ds = (ordemStatus[a.status] ?? 9) - (ordemStatus[b.status] ?? 9);
+    if (ds !== 0) return ds;
+    const dp = (b.prioridade === 'Urgente' ? 1 : 0) - (a.prioridade === 'Urgente' ? 1 : 0);
+    if (dp !== 0) return dp;
+    return (a.data || '').localeCompare(b.data || '');
+  });
+
+  document.getElementById('esp-count-label').textContent = `${filtrados.length} cliente(s) exibido(s)${espCidadeFiltro ? ' nesta cidade' : ''}`;
+  const listaEl = document.getElementById('esp-lista');
+  if (!filtrados.length) {
+    listaEl.innerHTML = `<div class="empty-state" style="padding:1.25rem; background:#f8fafc; border:1px dashed var(--border);">Nenhum cliente encontrado nesta fila.</div>`;
+    return;
+  }
+
+  listaEl.innerHTML = filtrados.map(x => {
+    const isUrg = x.prioridade === 'Urgente' && x.status === 'Aguardando';
+    const cls = x.status === 'Resolvido' ? 'resolvido' : (x.status === 'Agendado' ? 'agendado' : (isUrg ? 'urgente' : ''));
+    const dias = diasDesde(x.data);
+    const esperaTxt = dias === null ? '' : (dias === 0 ? 'Chamou hoje' : `Há ${dias}d esperando`);
+    const badgeEsperaCls = dias >= 15 ? 'badge-cancelado' : (dias >= 7 ? 'badge-sem-nf' : 'badge-agendado');
+    const stBadgeCls = x.status === 'Resolvido' ? 'badge-concluida' : (x.status === 'Agendado' ? 'badge-agendado' : 'badge-sem-nf');
+    const locTxt = [x.cidade, x.estado].filter(Boolean).join(' - ') || 'Sem cidade';
+    const meta = [x.servico, x.telefone, x.observacao].filter(Boolean).join(' • ');
+    const hasTel = onlyDigits(x.telefone).length >= 10;
+    const cliCad = (x.clienteId && clientes.find(c => c.id === x.clienteId)) || clientes.find(c => normText(c.nome) === normText(x.clienteNome));
+    const nomeHtml = cliCad
+      ? `<span class="cli-name-link" onclick="abrirFichaCliente('${cliCad.id}')" title="Abrir Ficha do Cliente">${escapeHtml(x.clienteNome)}</span>`
+      : escapeHtml(x.clienteNome);
+
+    return `<div class="esp-item ${cls}">
+      <div class="ag-info">
+        <div class="ag-name">
+          ${isUrg ? '<span class="badge badge-cancelado">🔥 URGENTE</span>' : ''}
+          <strong>${nomeHtml}</strong>
+          <span class="badge badge-roxo">📍 ${escapeHtml(locTxt)}</span>
+          <span class="badge ${stBadgeCls}">${escapeHtml(x.status)}</span>
+          ${(x.status === 'Aguardando' && esperaTxt) ? `<span class="badge ${badgeEsperaCls}">${esperaTxt}</span>` : ''}
+        </div>
+        ${meta ? `<div class="ag-meta">${escapeHtml(meta)} • Contato: ${formatDateBr(x.data)}</div>` : `<div class="ag-meta">Contato: ${formatDateBr(x.data)}</div>`}
+      </div>
+      <div class="btn-group">
+        ${hasTel ? `<button type="button" class="btn btn-success btn-sm" onclick="abrirWhatsAppEspera('${x.id}')" title="Responder no WhatsApp">💬</button>` : ''}
+        ${x.status === 'Aguardando' ? `<button type="button" class="btn btn-primary btn-sm" onclick="agendarDaEspera('${x.id}')">📅 Agendar</button>` : ''}
+        <button type="button" class="btn btn-outline btn-sm" onclick="gerarOsDaEspera('${x.id}')">🛠️ OS</button>
+        <button type="button" class="btn ${x.status === 'Resolvido' ? 'btn-outline' : 'btn-success'} btn-sm" onclick="toggleStatusEspera('${x.id}')">${x.status === 'Resolvido' ? '↺ Reabrir' : '✓ Resolvido'}</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="editEspera('${x.id}')">✏️</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="deleteEspera('${x.id}')">🗑️</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ================= MAPA RÁPIDO (OSM + CANVAS + PROSPECÇÃO ROXA) =================
 function obterRegioesMapa() {
   const { mapId, mapCpf, mapNome } = calcularResumoClientes();
   const regioesMap = new Map();
@@ -1675,7 +1928,7 @@ function atualizarPinosMapa() {
       }).addTo(mapaLayerProspects);
 
       pm.bindTooltip(`🟣 ${p.nome} (${p.tipoLabel})`, { direction: 'top', className: 'mapa-pin-label' });
-     pm.bindPopup(`
+      pm.bindPopup(`
         <strong class="prospect-title">🟣 ${escapeHtml(p.nome)}</strong><br>
         <span style="font-size:11px;">${escapeHtml(p.tipoLabel)} • Ainda não é cliente</span><br>
         ${p.endereco ? `${escapeHtml(p.endereco)}<br>` : ''}
@@ -1684,7 +1937,7 @@ function atualizarPinosMapa() {
         <div style="margin-top:6px; display:flex; gap:4px; flex-wrap:wrap;">
           <button class="btn btn-ai btn-sm" onclick="cadastrarProspectNoSistema('${p.id}', this)">+ Cadastrar Cliente</button>
           <button class="btn btn-outline btn-sm" onclick="abrirBuscaGoogleProspect('${p.id}')">🔎 Tel/Insta</button>
-          <button class="btn btn-outline btn-sm" onclick="abrirGpsCoords(${p.lat},${p.lng},'${escapeHtml(p.nome)}')">📍 GPS</button>
+          <button class="btn btn-outline btn-sm" onclick="abrirGpsProspect('${p.id}')">📍 GPS</button>
         </div>
       `);
       pm.on('click', () => destacarItemLateral(`pro-${p.id}`));
@@ -1789,7 +2042,7 @@ function renderCardProspectLateral(p) {
       <div class="btn-group">
         <button type="button" class="btn btn-outline btn-sm" onclick="focarProspectMapa('${p.id}')" title="Ver pino roxo no mapa">🎯</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="abrirBuscaGoogleProspect('${p.id}')" title="Buscar telefone e Instagram no Google">🔎 Tel/Insta</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="abrirGpsCoords(${p.lat},${p.lng},'${escapeHtml(p.nome)}')" title="Abrir no GPS">GPS</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="abrirGpsProspect('${p.id}')" title="Abrir no GPS">GPS</button>
         <button type="button" class="btn btn-ai btn-sm" onclick="cadastrarProspectNoSistema('${p.id}', this)">+ Cadastrar</button>
       </div>
     </div>
@@ -2002,6 +2255,10 @@ function abrirGpsCliente(cliId) {
 function abrirGpsCoords(lat, lng, nome) {
   const q = nome ? `${nome} @${lat},${lng}` : `${lat},${lng}`;
   window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, '_blank');
+}
+function abrirGpsProspect(prospectId) {
+  const p = mapaProspects.find(x => x.id === prospectId); if (!p) return;
+  abrirGpsCoords(p.lat, p.lng, p.nome);
 }
 function gerarOsDoMapa(cliId) { switchTab('os'); resetOsForm(); aplicarClienteNaOs(cliId); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 function editarCliDoMapa(cliId) { switchTab('clientes'); editCliente(cliId); }
@@ -2611,7 +2868,7 @@ function abrirGeminiModal(atalhoAuto = '') {
 }
 function fecharGeminiModal() { document.getElementById('gemini-modal').classList.remove('open'); }
 function irParaConfigGemini() { fecharGeminiModal(); switchTab('config'); document.getElementById('emp-gemini-key').focus(); }
-function limparChatGemini() { gemHistorico = []; gemRespostasTexto = {}; document.getElementById('gem-messages').innerHTML = `<div class="gem-msg ai">Conversa limpa! Escolha um atalho acima ou faça uma pergunta sobre sua agenda, clientes ou finanças.</div>`; }
+function limparChatGemini() { gemHistorico = []; gemRespostasTexto = {}; document.getElementById('gem-messages').innerHTML = `<div class="gem-msg ai">Conversa limpa! Escolha um atalho acima ou faça uma pergunta sobre sua agenda, espera, clientes ou finanças.</div>`; }
 function formatGeminiMarkdown(raw) {
   let html = escapeHtml(raw || '');
   html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
@@ -2624,6 +2881,8 @@ function montarContextoNegocioResumo() {
   const hoje = todayIso(), dHoje = new Date(), dLim = new Date(dHoje); dLim.setDate(dLim.getDate() + 7); const limIso = toIsoDate(dLim);
   const agProx = agenda.filter(a => a.status !== 'Cancelado' && (a.data === agDiaSel || (a.data >= hoje && a.data <= limIso))).slice(0, 35)
     .map(a => `${formatDateBr(a.data)} ${a.hora} | ${a.clienteNome} | ${a.servico} | Local: ${a.endereco || 'não informado'} | Status: ${a.status}${a.observacao ? ` | Obs: ${a.observacao}` : ''}`);
+  const espLista = espera.filter(x => x.status === 'Aguardando').slice(0, 30)
+    .map(x => `${x.cidade}${x.estado ? `-${x.estado}` : ''} | ${x.clienteNome} | ${x.servico} | Prioridade: ${x.prioridade} | Desde: ${formatDateBr(x.data)}${x.observacao ? ` | Obs: ${x.observacao}` : ''}`);
   const mesAtual = hoje.slice(0, 7), dtAnt = new Date(dHoje.getFullYear(), dHoje.getMonth() - 1, 1), mesAnt = `${dtAnt.getFullYear()}-${String(dtAnt.getMonth() + 1).padStart(2, '0')}`;
   const resumoMes = (ym) => {
     const osM = ordens.filter(o => (o.data || '').startsWith(ym)), gaM = gastos.filter(g => (g.data || '').startsWith(ym));
@@ -2648,6 +2907,7 @@ function montarContextoNegocioResumo() {
     `Resumo Financeiro Mês Atual: ${JSON.stringify(resumoMes(mesAtual))}`, `Resumo Financeiro Mês Anterior: ${JSON.stringify(resumoMes(mesAnt))}`,
     `Faturamento histórico por dia da semana: ${JSON.stringify(porDiaSem)}`,
     `Agenda selecionada e próximos 7 dias:\n${agProx.length ? agProx.join('\n') : 'Nenhum agendamento próximo.'}`,
+    `Clientes na Lista de Espera (sem rota agendada ainda):\n${espLista.length ? espLista.join('\n') : 'Nenhum na espera.'}`,
     `Clientes há +60 dias sem retorno (top por valor):\n${reativar.length ? JSON.stringify(reativar) : 'Nenhum.'}`,
     `Top clientes gerais:\n${topCli.length ? JSON.stringify(topCli) : 'Sem histórico ainda.'}`,
     `Últimos gastos lançados:\n${ultimosGastos.length ? ultimosGastos.join('\n') : 'Nenhum gasto lançado.'}`
@@ -2681,7 +2941,7 @@ async function chamarApiGemini(apiKey, promptUsuario, usarHistorico = false, mod
 }
 function executarAtalhoGemini(tipo) {
   const prompts = {
-    rota: `Analise minha Agenda do dia ${formatDateBr(agDiaSel)} (e também hoje ${formatDateBr(todayIso())} se for diferente). Sugira a melhor ordem de visita pelos endereços/cidades para economizar gasolina, aponte horários livres disponíveis (entre 08h e 19h) e dê uma dica rápida para aproveitar o dia.`,
+    rota: `Analise minha Agenda do dia ${formatDateBr(agDiaSel)} (e também hoje ${formatDateBr(todayIso())} se for diferente) e veja se há clientes na Lista de Espera. Sugira a melhor ordem de visita pelos endereços/cidades para economizar gasolina, aponte horários livres disponíveis (entre 08h e 19h) e dê uma dica rápida para aproveitar o dia.`,
     reativar: `Olhe os clientes que estão há mais de 60 dias sem retorno (priorizando quem já gastou mais). Liste até 5 nomes prioritários e escreva 3 modelos curtos e naturais de mensagem de WhatsApp para eu copiar e mandar para eles.`,
     financeiro: `Faça um Raio-X direto do meu mês atual comparado ao anterior: faturamento, afiações vs vendas, gastos por categoria, lucro líquido e pendências de NF/erro de CPF. Dê 3 sugestões práticas para melhorar meu lucro.`
   };
@@ -2921,7 +3181,7 @@ function handleSaveEmpresa(e) {
   showToast(navigator.onLine ? 'Assinatura salva!' : 'Salvo no aparelho!', navigator.onLine ? 'success' : 'warn');
 }
 function fazerBackupJson() {
-  const blob = new Blob([JSON.stringify({ clientes, ordens, agenda, gastos, empresa, exportadoEm:new Date().toISOString() }, null, 2)], { type:'application/json' });
+  const blob = new Blob([JSON.stringify({ clientes, ordens, agenda, gastos, espera, empresa, exportadoEm:new Date().toISOString() }, null, 2)], { type:'application/json' });
   const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = `backup_sistema_os_${todayIso()}.json`; a.click(); URL.revokeObjectURL(url); showToast('Backup baixado!');
 }
 function restaurarBackupJson(event) {
@@ -2934,6 +3194,7 @@ function restaurarBackupJson(event) {
       if (Array.isArray(d.ordens) && d.ordens.length) await salvarEmLotesFirestore('ordens', d.ordens.map((o,i)=>({...o, id:o.id||uid()+i})));
       if (Array.isArray(d.agenda) && d.agenda.length) await salvarEmLotesFirestore('agenda', d.agenda.map((a,i)=>({...a, id:a.id||uid()+i})));
       if (Array.isArray(d.gastos) && d.gastos.length) await salvarEmLotesFirestore('gastos', d.gastos.map((g,i)=>({...g, id:g.id||uid()+i})));
+      if (Array.isArray(d.espera) && d.espera.length) await salvarEmLotesFirestore('espera', d.espera.map((x,i)=>({...x, id:x.id||uid()+i})));
       if (d.empresa && Object.keys(d.empresa).length) { const p = userRef().collection('config').doc('empresa').set(d.empresa); if (navigator.onLine) await p; }
       showToast(navigator.onLine ? 'Backup enviado para a nuvem!' : 'Backup carregado no aparelho!', navigator.onLine ? 'success' : 'warn');
     } catch { showToast('Erro ao restaurar backup.', 'error'); }
@@ -2947,6 +3208,6 @@ function init() {
   try { mapaCidadesCache = JSON.parse(localStorage.getItem(MAPA_CACHE_KEY) || '{}'); } catch { mapaCidadesCache = {}; }
   const savedEmail = localStorage.getItem(SAVED_EMAIL_KEY); if (savedEmail) document.getElementById('auth-email').value = savedEmail;
   document.getElementById('rel-mes').value = String(new Date().getMonth() + 1).padStart(2, '0');
-  popularAnosRelatorio(); resetOsForm(); resetGastoForm();
+  popularAnosRelatorio(); resetOsForm(); resetGastoForm(); resetEsperaForm();
 }
 init();

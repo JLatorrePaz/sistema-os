@@ -64,6 +64,7 @@
       <nav class="nav-tabs">
         <button class="nav-btn active" data-tab="os" onclick="switchTab('os')">🛠️ Ordens de Serviço</button>
         <button class="nav-btn" data-tab="agenda" onclick="switchTab('agenda')">📅 Agenda</button>
+        <button class="nav-btn" data-tab="espera" onclick="switchTab('espera')">⏳ Espera <span id="nav-espera-badge" class="nav-badge" style="display:none;">0</span></button>
         <button class="nav-btn" data-tab="mapa" onclick="switchTab('mapa')">🗺️ Mapa</button>
         <button class="nav-btn" data-tab="gastos" onclick="switchTab('gastos')">💸 Gastos</button>
         <button class="nav-btn" data-tab="clientes" onclick="switchTab('clientes')">👥 Clientes</button>
@@ -208,6 +209,95 @@
       </div>
     </section>
 
+    <!-- ================= ABA LISTA DE ESPERA / CHAMADOS ================= -->
+    <section id="tab-espera" class="tab-section">
+      <div class="kpi-grid">
+        <div class="kpi-card orange">
+          <div class="kpi-label">Aguardando Rota</div>
+          <div class="kpi-value" id="esp-kpi-aguardando">0</div>
+          <div class="kpi-sub" id="esp-kpi-aguardando-sub">0 cliente(s) na fila</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Cidades com Espera</div>
+          <div class="kpi-value" id="esp-kpi-cidades">0</div>
+          <div class="kpi-sub">Toque numa cidade abaixo p/ filtrar</div>
+        </div>
+        <div class="kpi-card red">
+          <div class="kpi-label">Prioridade Urgente</div>
+          <div class="kpi-value" id="esp-kpi-urgentes">0</div>
+          <div class="kpi-sub">Clientes marcados como urgentes</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" id="esp-form-title">⏳ Adicionar à Lista de Espera</h2>
+            <span class="card-subtitle">Anote quem chamou de uma cidade onde ainda não há rota agendada</span>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="resetEsperaForm()">Limpar Campos</button>
+        </div>
+        <form id="espera-form" onsubmit="handleSaveEspera(event)">
+          <input type="hidden" id="esp-edit-id" />
+          <input type="hidden" id="esp-cli-id" />
+          <div class="cli-search-wrapper">
+            <label for="esp-cli-busca" style="display:block; margin-bottom:0.32rem;">Buscar Cliente Já Cadastrado (Opcional)</label>
+            <input type="text" id="esp-cli-busca" placeholder="🔍 Digite Nome, CPF/CNPJ ou @..." autocomplete="off" oninput="buscarClientesEspera()" onfocus="buscarClientesEspera()" />
+            <div id="esp-cli-resultados" class="cli-search-results"></div>
+          </div>
+          <div class="grid">
+            <div class="form-group"><label for="esp-cli-nome">Nome do Cliente / Barbearia</label><input type="text" id="esp-cli-nome" required placeholder="Ex: Carlos - Barbearia Central" /></div>
+            <div class="form-group"><label for="esp-cidade">Cidade</label><input type="text" id="esp-cidade" required placeholder="Ex: Torres" /></div>
+            <div class="form-group" style="max-width:130px;"><label for="esp-estado">Estado (UF)</label><input type="text" id="esp-estado" placeholder="Ex: RS" maxlength="2" /></div>
+            <div class="form-group"><label for="esp-tel">Telefone / WhatsApp</label><input type="text" id="esp-tel" placeholder="(00) 00000-0000" /></div>
+            <div class="form-group">
+              <label for="esp-servico">Serviço / Interesse</label>
+              <select id="esp-servico">
+                <option value="Afiação de Tesouras">Afiação de Tesouras</option>
+                <option value="Vendas de Tesouras">Vendas de Tesouras</option>
+                <option value="Afiação + Venda">Afiação + Venda</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="esp-prioridade">Prioridade</label>
+              <select id="esp-prioridade">
+                <option value="Normal">Normal</option>
+                <option value="Urgente">🔥 Urgente</option>
+              </select>
+            </div>
+            <div class="form-group"><label for="esp-data">Data que chamou</label><input type="date" id="esp-data" required /></div>
+          </div>
+          <div class="form-group" style="margin-top:0.65rem;">
+            <label for="esp-obs">Observação / O que pediu</label>
+            <textarea id="esp-obs" style="min-height:58px;" placeholder="Ex: Tem 4 tesouras fio navalha, chamou no WhatsApp, prefere pela manhã..."></textarea>
+          </div>
+          <div class="btn-group" style="margin-top:1rem; justify-content:flex-end;">
+            <button type="submit" class="btn btn-primary" id="esp-submit-btn">⏳ Salvar na Lista de Espera</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Clientes Aguardando Atendimento</h2>
+            <span class="card-subtitle" id="esp-count-label">0 registro(s)</span>
+          </div>
+        </div>
+        <div id="esp-cidades-chips" class="espera-chips"></div>
+        <div class="toolbar">
+          <input type="text" id="esp-search" class="search-box" placeholder="Buscar por nome, cidade, telefone ou observação..." oninput="renderEspera()" />
+          <select id="esp-filter-status" style="width:auto; min-width:210px;" onchange="renderEspera()">
+            <option value="Aguardando">Somente Aguardando</option>
+            <option value="Agendado">Já Agendados</option>
+            <option value="Resolvido">Resolvidos / Atendidos</option>
+            <option value="">Todos os Status</option>
+          </select>
+        </div>
+        <div id="esp-lista" class="ag-day-list"></div>
+      </div>
+    </section>
+
     <!-- ================= ABA MAPA DE REGIÕES, CLIENTES & PROSPECÇÃO ================= -->
     <section id="tab-mapa" class="tab-section">
       <div class="kpi-grid">
@@ -260,7 +350,6 @@
           </select>
         </div>
 
-        <!-- Barra de Prospecção Roxa -->
         <div class="mapa-prospect-bar">
           <div style="font-weight:700; font-size:12px; color:var(--purple); white-space:nowrap;">🟣 Buscar Não-Clientes na Região:</div>
           <select id="mapa-prospect-cat" style="width:auto; min-width:205px;">
@@ -530,7 +619,7 @@
         </form>
       </div>
       <div class="card">
-        <div class="card-header"><div><h2 class="card-title">Backup dos Dados</h2><span class="card-subtitle">Exporte uma cópia de segurança (Clientes, OS, Agenda e Gastos) ou restaure</span></div></div>
+        <div class="card-header"><div><h2 class="card-title">Backup dos Dados</h2><span class="card-subtitle">Exporte uma cópia de segurança (Clientes, OS, Agenda, Espera e Gastos) ou restaure</span></div></div>
         <div class="btn-group">
           <button type="button" class="btn btn-success" onclick="fazerBackupJson()">⬇️ Baixar Backup (.json)</button>
           <label class="btn btn-outline" style="margin:0;">⬆️ Restaurar Backup (.json)<input type="file" accept=".json" style="display:none;" onchange="restaurarBackupJson(event)" /></label>
@@ -559,11 +648,11 @@
             </ul>
           </div>
           <div style="border:1px solid var(--border-light); border-radius:10px; padding:1rem; background:#fff;">
-            <h3 style="font-size:1rem; margin-bottom:0.5rem; color:var(--primary);">2. 📅 Agenda &amp; 🗺️ Mapa</h3>
+            <h3 style="font-size:1rem; margin-bottom:0.5rem; color:var(--primary);">2. 📅 Agenda, ⏳ Espera &amp; 🗺️ Mapa</h3>
             <ul style="padding-left:1.2rem; font-size:0.88rem; color:#334155; display:flex; flex-direction:column; gap:0.4rem;">
-              <li><strong>🗺️ Mapa Detalhado:</strong> clique na cidade para ver cada cliente na rua em 🟢 (≤30d), 🟡 (31–59d) e 🔴 (+60d), com lista lateral e busca de novos locais em <strong>🟣 Roxo</strong> (Barbearias, Salões e Pet Shops) para cadastrar em 1 clique.</li>
-              <li><strong>🗺️ Importar Roteiro (IA):</strong> cole o texto das visitas na Agenda e a IA monta os horários e ordem de rota.</li>
-              <li><strong>Na visita:</strong> toque em <strong>✓ Atendido</strong> e depois em <strong>🛠️ Gerar OS</strong> para faturar direto.</li>
+              <li><strong>⏳ Espera:</strong> anote clientes que chamaram sem rota marcada ainda. Ele fica agrupado por cidade com contador no topo; ao tocar em <strong>📅 Agendar</strong>, sai da fila sozinho quando salvar na Agenda.</li>
+              <li><strong>🗺️ Mapa Detalhado:</strong> clique na cidade para ver clientes na rua em 🟢🟡🔴 e busque novos locais em <strong>🟣 Roxo</strong>.</li>
+              <li><strong>🗺️ Importar Roteiro (IA):</strong> cole o texto das visitas na Agenda e a IA monta os horários.</li>
             </ul>
           </div>
           <div style="border:1px solid var(--border-light); border-radius:10px; padding:1rem; background:#fff;">
@@ -592,7 +681,7 @@
   <div class="ag-modal-box">
     <div class="card-header" style="margin-bottom:1rem;"><h2 class="card-title" id="ag-modal-title">Agendar Cliente</h2><button type="button" class="btn btn-outline btn-sm" onclick="fecharModalAgenda()">✕</button></div>
     <form onsubmit="handleSaveAgenda(event)">
-      <input type="hidden" id="ag-edit-id" /><input type="hidden" id="ag-cli-id" />
+      <input type="hidden" id="ag-edit-id" /><input type="hidden" id="ag-cli-id" /><input type="hidden" id="ag-espera-id" />
       <div class="grid-2" style="margin-bottom:0.85rem;">
         <div class="form-group"><label for="ag-data">Data</label><input type="date" id="ag-data" required /></div>
         <div class="form-group"><label for="ag-hora">Horário</label><input type="time" id="ag-hora" required /></div>
@@ -679,7 +768,7 @@
         <button type="button" class="btn btn-outline btn-sm" onclick="executarAtalhoGemini('financeiro')">📊 Raio-X Financeiro</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="limparChatGemini()" title="Limpar conversa">🗑️ Limpar</button>
       </div>
-      <div id="gem-messages" class="gem-chat-box"><div class="gem-msg ai">Olá! Já estou conectado aos seus dados resumidos (Agenda, OS, Clientes e Gastos). Escolha um atalho acima ou me pergunte qualquer coisa!</div></div>
+      <div id="gem-messages" class="gem-chat-box"><div class="gem-msg ai">Olá! Já estou conectado aos seus dados resumidos (Agenda, Espera, OS, Clientes e Gastos). Escolha um atalho acima ou me pergunte qualquer coisa!</div></div>
       <form onsubmit="handleEnviarGemini(event)" class="gem-input-row">
         <textarea id="gem-prompt" placeholder="Ex: Qual o melhor horário livre amanhã?" onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); handleEnviarGemini(event); }"></textarea>
         <button type="submit" id="gem-send-btn" class="btn btn-ai" style="height:46px;">Enviar</button>
@@ -818,7 +907,6 @@
       </div>
     </div>
 
-    <!-- Reclamações / Garantias / Ocorrências -->
     <div class="card" style="border-left:4px solid var(--danger);">
       <div class="card-header">
         <div>
@@ -870,7 +958,6 @@
       <div id="ficha-oc-lista"></div>
     </div>
 
-    <!-- Histórico de OS -->
     <div class="card">
       <div class="card-header">
         <div>
@@ -895,7 +982,6 @@
       </div>
     </div>
 
-    <!-- Histórico na Agenda -->
     <div class="card" style="margin-bottom:0;">
       <div class="card-header">
         <div>
