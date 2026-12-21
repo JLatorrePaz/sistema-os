@@ -22,7 +22,12 @@ const CDN_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      await cache.addAll(LOCAL_ASSETS);
+      await Promise.allSettled(
+        LOCAL_ASSETS.map(async (url) => {
+          const res = await fetch(new Request(url, { cache: 'no-store' }));
+          if (res && res.ok) await cache.put(url, res);
+        })
+      );
       await Promise.allSettled(
         CDN_ASSETS.map((url) =>
           fetch(url).then((res) => {
@@ -48,6 +53,16 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+async function fetchWithTimeout(url, ms = 3500) {
+  const ctrl = new AbortController();
+  const id = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { cache: 'no-cache', credentials: 'same-origin', signal: ctrl.signal });
+  } finally {
+    clearTimeout(id);
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -64,26 +79,19 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
-        const cached = await cache.match(req);
-        const networkPromise = fetch(req)
-          .then((res) => {
-            if (res && res.ok) {
-              cache.put(req, res.clone());
-              if (req.mode === 'navigate') {
-                cache.put('./index.html', res.clone());
-              }
+        try {
+          const netRes = await fetchWithTimeout(req.url, 3500);
+          if (netRes && netRes.ok) {
+            cache.put(req, netRes.clone());
+            if (req.mode === 'navigate') {
+              cache.put('./index.html', netRes.clone());
             }
-            return res;
-          })
-          .catch(() => null);
+            return netRes;
+          }
+        } catch {}
 
-        if (cached) {
-          event.waitUntil(networkPromise);
-          return cached;
-        }
-
-        const netRes = await networkPromise;
-        if (netRes) return netRes;
+        const cached = await cache.match(req);
+        if (cached) return cached;
         if (req.mode === 'navigate') {
           return (await cache.match('./index.html')) || cache.match('./');
         }
