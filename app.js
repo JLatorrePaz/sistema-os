@@ -1675,13 +1675,15 @@ function atualizarPinosMapa() {
       }).addTo(mapaLayerProspects);
 
       pm.bindTooltip(`🟣 ${p.nome} (${p.tipoLabel})`, { direction: 'top', className: 'mapa-pin-label' });
-      pm.bindPopup(`
-        <strong style="color:#7e22ce;">🟣 ${escapeHtml(p.nome)}</strong><br>
+     pm.bindPopup(`
+        <strong class="prospect-title">🟣 ${escapeHtml(p.nome)}</strong><br>
         <span style="font-size:11px;">${escapeHtml(p.tipoLabel)} • Ainda não é cliente</span><br>
         ${p.endereco ? `${escapeHtml(p.endereco)}<br>` : ''}
         ${p.telefone ? `📞 ${escapeHtml(p.telefone)}<br>` : ''}
+        ${p.instagram ? `${renderInstagramBadge(p.instagram)}<br>` : ''}
         <div style="margin-top:6px; display:flex; gap:4px; flex-wrap:wrap;">
-          <button class="btn btn-ai btn-sm" onclick="cadastrarProspectNoSistema('${p.id}')">+ Cadastrar Cliente</button>
+          <button class="btn btn-ai btn-sm" onclick="cadastrarProspectNoSistema('${p.id}', this)">+ Cadastrar Cliente</button>
+          <button class="btn btn-outline btn-sm" onclick="abrirBuscaGoogleProspect('${p.id}')">🔎 Tel/Insta</button>
           <button class="btn btn-outline btn-sm" onclick="abrirGpsCoords(${p.lat},${p.lng},'${escapeHtml(p.nome)}')">📍 GPS</button>
         </div>
       `);
@@ -1777,7 +1779,7 @@ function renderCardProspectLateral(p) {
   return `<div id="side-item-pro-${p.id}" class="mapa-side-item roxo ${ativoCls}">
     <div class="mapa-side-row">
       <div>
-        <strong style="color:#6b21a8;">🟣 ${escapeHtml(p.nome)}</strong>
+        <strong class="prospect-title">🟣 ${escapeHtml(p.nome)}</strong>
         ${p.instagram ? `<div>${renderInstagramBadge(p.instagram)}</div>` : ''}
       </div>
       <span class="badge badge-roxo">${escapeHtml(p.tipoLabel)}</span>
@@ -1786,8 +1788,9 @@ function renderCardProspectLateral(p) {
     <div class="mapa-side-row" style="justify-content:flex-end; margin-top:2px;">
       <div class="btn-group">
         <button type="button" class="btn btn-outline btn-sm" onclick="focarProspectMapa('${p.id}')" title="Ver pino roxo no mapa">🎯</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="abrirBuscaGoogleProspect('${p.id}')" title="Buscar telefone e Instagram no Google">🔎 Tel/Insta</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="abrirGpsCoords(${p.lat},${p.lng},'${escapeHtml(p.nome)}')" title="Abrir no GPS">GPS</button>
-        <button type="button" class="btn btn-ai btn-sm" onclick="cadastrarProspectNoSistema('${p.id}')">+ Cadastrar</button>
+        <button type="button" class="btn btn-ai btn-sm" onclick="cadastrarProspectNoSistema('${p.id}', this)">+ Cadastrar</button>
       </div>
     </div>
   </div>`;
@@ -2181,11 +2184,12 @@ async function buscarProspectsMapa() {
     const ep = []; if (rua) ep.push(num ? `${rua}, ${num}` : rua); if (bairro) ep.push(bairro);
     const endereco = ep.join(' - ');
     const cidade = titleCaseBr(tags['addr:city'] || regSel?.cidade || '');
-    const estado = String(tags['addr:state'] || regSel?.estado || '').trim().toUpperCase().slice(0, 2);
-    const telRaw = tags['contact:whatsapp'] || tags['contact:phone'] || tags.phone || '';
+    const estado = estadoParaUf(tags['addr:state'] || regSel?.estado || '');
+    const telRaw = tags['contact:whatsapp'] || tags['contact:phone'] || tags.phone || tags['contact:mobile'] || tags.mobile || '';
     const telefone = formatarTelefoneBr(telRaw);
-    const instagram = String(tags['contact:instagram'] || tags.instagram || '').trim();
-
+    const siteRaw = String(tags['contact:website'] || tags.website || '').trim();
+    let instagram = String(tags['contact:instagram'] || tags.instagram || '').trim();
+    if (!instagram && siteRaw.toLowerCase().includes('instagram.com')) instagram = siteRaw;
     if (termo && !normText([nome, tipo.label, endereco, bairro, cidade].join(' ')).includes(termo)) return;
 
     if (ehEstabelecimentoJaCliente(nome, telefone, lat, lng, cidade)) {
@@ -2227,10 +2231,64 @@ function limparProspectsMapa() {
   atualizarCamadasEListaMapa();
 }
 
-function cadastrarProspectNoSistema(prospectId) {
+const UF_POR_ESTADO = {
+  'acre':'AC','alagoas':'AL','amapa':'AP','amazonas':'AM','bahia':'BA','ceara':'CE',
+  'distrito federal':'DF','espirito santo':'ES','goias':'GO','maranhao':'MA','mato grosso':'MT',
+  'mato grosso do sul':'MS','minas gerais':'MG','para':'PA','paraiba':'PB','parana':'PR',
+  'pernambuco':'PE','piaui':'PI','rio de janeiro':'RJ','rio grande do norte':'RN',
+  'rio grande do sul':'RS','rondonia':'RO','roraima':'RR','santa catarina':'SC',
+  'sao paulo':'SP','sergipe':'SE','tocantins':'TO'
+};
+function estadoParaUf(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s.length === 2) return s.toUpperCase();
+  return UF_POR_ESTADO[normText(s)] || '';
+}
+async function reverseGeocodeCoords(lat, lng) {
+  try {
+    const res = await fetchComTimeout(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`, {}, 8000);
+    if (!res.ok) return null;
+    const j = await res.json();
+    const a = j?.address || {};
+    const rua = String(a.road || a.pedestrian || a.residential || '').trim();
+    const num = String(a.house_number || '').trim();
+    const bairro = String(a.suburb || a.neighbourhood || a.quarter || a.city_district || '').trim();
+    const ep = [];
+    if (rua) ep.push(num ? `${rua}, ${num}` : rua);
+    if (bairro) ep.push(bairro);
+    const cid = titleCaseBr(a.city || a.town || a.village || a.municipality || '');
+    const uf = estadoParaUf(a.state || (a['ISO3166-2-lvl4'] || '').split('-')[1] || '');
+    return { endereco: ep.join(' - '), cidade: cid, estado: uf };
+  } catch { return null; }
+}
+function abrirBuscaGoogleProspect(prospectId) {
+  const p = mapaProspects.find(x => x.id === prospectId);
+  if (!p) return;
+  const q = [p.nome, p.cidade, p.estado, 'instagram telefone'].filter(Boolean).join(' ');
+  window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank');
+}
+async function cadastrarProspectNoSistema(prospectId, btnEl) {
   if (!currentUser) return;
   const p = mapaProspects.find(x => x.id === prospectId);
   if (!p) return;
+
+  const origTxt = btnEl ? btnEl.textContent : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳...'; }
+
+  let endereco = p.endereco || '';
+  let cidade = p.cidade || '';
+  let estado = estadoParaUf(p.estado || '');
+
+  if (navigator.onLine && (!endereco || !cidade || !estado)) {
+    const rev = await reverseGeocodeCoords(p.lat, p.lng);
+    if (rev) {
+      if (!endereco && rev.endereco) endereco = rev.endereco;
+      if (!cidade && rev.cidade) cidade = rev.cidade;
+      if (!estado && rev.estado) estado = rev.estado;
+    }
+  }
+
   const novoId = uid();
   const novoCli = {
     id: novoId,
@@ -2238,22 +2296,28 @@ function cadastrarProspectNoSistema(prospectId) {
     cpfCnpj: '',
     telefone: p.telefone || '',
     instagram: p.instagram || '',
-    endereco: p.endereco || '',
-    cidade: p.cidade || '',
-    estado: p.estado || '',
+    endereco,
+    cidade,
+    estado,
     lat: p.lat,
     lng: p.lng,
     criadoEm: Date.now()
   };
+
   userRef().collection('clientes').doc(novoId).set(novoCli).catch(() => showToast('Erro ao cadastrar cliente.', 'error'));
   clientes.unshift(novoCli);
   mapaProspects = mapaProspects.filter(x => x.id !== prospectId);
   document.getElementById('btn-mapa-limpar-novos').style.display = mapaProspects.length ? 'inline-flex' : 'none';
   renderClientes();
   atualizarCamadasEListaMapa();
-  showToast(`✅ "${p.nome}" cadastrado! Agora você já pode abrir a ficha ou emitir OS.`);
-}
+  if (btnEl) { btnEl.disabled = false; btnEl.textContent = origTxt; }
 
+  const extras = [];
+  if (endereco) extras.push('endereço');
+  if (novoCli.telefone) extras.push('tel');
+  if (novoCli.instagram) extras.push('insta');
+  showToast(`✅ "${p.nome}" cadastrado${extras.length ? ` (com ${extras.join(', ')})` : ''}!`);
+}
 function abrirBuscaGoogleMapsRegiao() {
   const cat = document.getElementById('mapa-prospect-cat').value;
   const termo = document.getElementById('mapa-prospect-termo').value.trim();

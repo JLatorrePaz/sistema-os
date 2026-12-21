@@ -386,3 +386,5 @@ body.dark .toast { background: #1c3a24; color: #d6f5dc; border-color: #39ff78; }
   header { margin: 4px 4px 0; }
   main { margin: 0 4px 1rem; padding: 8px; }
 }
+.prospect-title { color: #6b21a8; }
+body.dark .prospect-title { color: #e9d5ff; }
