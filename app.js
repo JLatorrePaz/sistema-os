@@ -1869,7 +1869,7 @@ function renderRevisaoOrganizarIa() {
   btnAplicar.disabled = orgIaAlteracoes.length === 0;
 
   if (!orgIaAlteracoes.length) {
-    tbody.innerHTML = `<tr><td colspan="3" class="empty-state">Nenhuma alteração necessária encontrada neste lote!</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Nenhuma alteração necessária encontrada neste lote!</td></tr>`;
     return;
   }
 
@@ -1879,12 +1879,117 @@ function renderRevisaoOrganizarIa() {
       `<div class="bulk-diff-item"><strong>${m.label}:</strong> ${m.de ? `<em>${escapeHtml(m.de)}</em>` : '<em>(vazio)</em>'} ➔ <span class="novo">${m.para ? escapeHtml(m.para) : '(vazio)'}</span></div>`
     ).join('');
     const subDoc = [c.cpfCnpj, c.instagram].filter(Boolean).join(' • ');
-    return `<tr>
+    return `<tr id="org-row-${idx}">
       <td style="text-align:center;"><input type="checkbox" class="org-item-check" data-idx="${idx}" checked /></td>
       <td><strong>${escapeHtml(c.nome || '(Sem nome)')}</strong>${subDoc ? `<div style="font-size:11px; color:var(--muted);">${escapeHtml(subDoc)}</div>` : ''}</td>
       <td>${diffs}</td>
+      <td style="text-align:right; white-space:nowrap;">
+        <button type="button" class="btn btn-success btn-sm" id="org-btn-item-${idx}" onclick="aplicarItemOrganizarIa(${idx}, this)">✓ Aplicar</button>
+      </td>
     </tr>`;
   }).join('');
+}
+
+async function aplicarItemOrganizarIa(idx, btnEl) {
+  if (!currentUser) return;
+  const item = orgIaAlteracoes[idx];
+  if (!item || item.aplicado) return;
+
+  const origTxt = btnEl ? btnEl.textContent : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳'; }
+
+  const c = item.cliente;
+  const atualizado = {
+    ...c,
+    nome: item.novo.nome,
+    telefone: item.novo.telefone,
+    endereco: item.novo.endereco,
+    cidade: item.novo.cidade,
+    estado: item.novo.estado
+  };
+  if (atualizado.endereco !== c.endereco || normText(atualizado.cidade) !== normText(c.cidade)) {
+    delete atualizado.lat; delete atualizado.lng;
+  }
+
+  try {
+    await userRef().collection('clientes').doc(c.id).set(atualizado);
+    const pos = clientes.findIndex(x => x.id === c.id);
+    if (pos !== -1) clientes[pos] = atualizado;
+
+    item.aplicado = true;
+    showToast(`✅ "${atualizado.nome}" atualizado!`);
+
+    // Atualiza o visual da linha:
+    const row = document.getElementById(`org-row-${idx}`);
+    if (row) {
+      row.style.background = 'var(--rec-bg)';
+      row.style.opacity = '0.75';
+    }
+    const chk = row ? row.querySelector('.org-item-check') : null;
+    if (chk) { chk.checked = false; chk.disabled = true; }
+    if (btnEl) {
+      btnEl.className = 'btn btn-outline btn-sm';
+      btnEl.textContent = '✅ Salvo';
+      btnEl.disabled = true;
+    }
+
+    renderClientes();
+    verificarClienteExistenteOs();
+  } catch {
+    showToast('Erro ao salvar alteração.', 'error');
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = origTxt; }
+  }
+}
+
+async function aplicarItemOrganizarIa(idx, btnEl) {
+  if (!currentUser) return;
+  const item = orgIaAlteracoes[idx];
+  if (!item || item.aplicado) return;
+
+  const origTxt = btnEl ? btnEl.textContent : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳'; }
+
+  const c = item.cliente;
+  const atualizado = {
+    ...c,
+    nome: item.novo.nome,
+    telefone: item.novo.telefone,
+    endereco: item.novo.endereco,
+    cidade: item.novo.cidade,
+    estado: item.novo.estado
+  };
+  if (atualizado.endereco !== c.endereco || normText(atualizado.cidade) !== normText(c.cidade)) {
+    delete atualizado.lat; delete atualizado.lng;
+  }
+
+  try {
+    await userRef().collection('clientes').doc(c.id).set(atualizado);
+    const pos = clientes.findIndex(x => x.id === c.id);
+    if (pos !== -1) clientes[pos] = atualizado;
+
+    item.aplicado = true;
+    showToast(`✅ "${atualizado.nome}" atualizado!`);
+
+    // Atualiza o visual da linha:
+    const row = document.getElementById(`org-row-${idx}`);
+    if (row) {
+      row.style.background = 'var(--rec-bg)';
+      row.style.opacity = '0.75';
+    }
+    const chk = row ? row.querySelector('.org-item-check') : null;
+    if (chk) { chk.checked = false; chk.disabled = true; }
+    if (btnEl) {
+      btnEl.className = 'btn btn-outline btn-sm';
+      btnEl.textContent = '✅ Salvo';
+      btnEl.disabled = true;
+    }
+
+    renderClientes();
+    verificarClienteExistenteOs();
+  } catch {
+    showToast('Erro ao salvar alteração.', 'error');
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = origTxt; }
+  }
 }
 function toggleTodosOrganizarIa() {
   const checks = document.querySelectorAll('.org-item-check');
