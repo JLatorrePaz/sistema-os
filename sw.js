@@ -1,5 +1,4 @@
-const CACHE_NAME = 'sistema-os-offline-v6';
-
+const CACHE_NAME = 'sistema-os-offline-v7';
 
 const LOCAL_ASSETS = [
   './',
@@ -13,6 +12,8 @@ const LOCAL_ASSETS = [
 const CDN_ASSETS = [
   'https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js',
   'https://cdn.jsdelivr.net/npm/chart.js',
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
   'https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js',
   'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js'
@@ -94,7 +95,8 @@ self.addEventListener('fetch', (event) => {
   if (
     url.hostname === 'www.gstatic.com' ||
     url.hostname === 'cdn.sheetjs.com' ||
-    url.hostname === 'cdn.jsdelivr.net'
+    url.hostname === 'cdn.jsdelivr.net' ||
+    url.hostname === 'unpkg.com'
   ) {
     event.respondWith(
       caches.match(req).then((cached) => {
