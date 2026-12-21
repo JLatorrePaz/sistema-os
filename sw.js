@@ -1,5 +1,6 @@
 const CACHE_NAME = 'sistema-os-offline-v5';
 
+
 const LOCAL_ASSETS = [
   './',
   './index.html',
