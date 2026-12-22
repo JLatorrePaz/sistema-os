@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Sistema OS" />
-  <meta name="theme-color" content="#0f172a" />
-  <title>Sistema de Clientes, OS e Agenda</title>
+  <meta name="apple-mobile-web-app-title" content="Sistema Polifio" />
+  <meta name="theme-color" content="#011023" />
+  <title>Sistema Polifio</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
@@ -23,7 +24,7 @@
 
 <div id="auth-screen">
   <div class="auth-card">
-    <div class="auth-logo"><div style="font-size:2.2rem;">☁️📋</div><h1>Minha Plataforma OS</h1><p>Entre com seu e-mail e senha para acessar seus dados de qualquer PC ou celular</p></div>
+    <div class="auth-logo"><img src="icon-192.png" alt="Logo AP" style="width:68px; height:68px; object-fit:cover; display:block; margin:0 auto 0.45rem; border:1px solid #d4a63a;" /><h1>Sistema Polifio</h1><p>Entre com seu e-mail e senha para acessar seus dados de qualquer PC ou celular</p></div>
     <div class="auth-tabs">
       <button type="button" class="auth-tab-btn active" id="btn-mode-login" onclick="setAuthMode('login')">Entrar</button>
       <button type="button" class="auth-tab-btn" id="btn-mode-register" onclick="setAuthMode('register')">Criar Conta</button>
@@ -51,7 +52,7 @@
   <header>
     <div class="header-inner">
       <div class="header-top">
-        <div class="brand"><span>📋 Clientes &amp; Ordens de Serviço</span></div>
+        <div class="brand"><img src="icon-192.png" alt="AP" style="width:24px; height:24px; object-fit:cover; border:1px solid #d4a63a;" /><span>Sistema Polifio</span></div>
         <div class="user-bar">
           <button type="button" class="btn btn-ai btn-sm" onclick="abrirGeminiModal()">✨ Assistente IA</button>
           <span id="cloud-status-pill" class="cloud-pill online">☁️ Nuvem Conectada</span>

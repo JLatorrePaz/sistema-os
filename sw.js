@@ -1,5 +1,4 @@
-const CACHE_NAME = 'sistema-os-offline-v29';
-
+const CACHE_NAME = 'sistema-os-offline-v30';
 
 const LOCAL_ASSETS = [
   './',
@@ -7,7 +6,8 @@ const LOCAL_ASSETS = [
   './style.css',
   './app.js',
   './manifest.json',
-  './icon.svg'
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 const CDN_ASSETS = [
