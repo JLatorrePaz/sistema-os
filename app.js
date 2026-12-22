@@ -608,7 +608,7 @@ function renderClientes() {
     if (!search && !searchDigits) return true;
     const t = normText([c.nome, c.cpfCnpj, c.telefone, c.instagram, c.endereco, c.cidade, c.estado].join(' '));
     return (search && t.includes(search)) ||
-      (searchDigits.length >= 3 && (onlyDigits(c.cpfCnpj).includes(searchDigits) || onlyDigits(c.telefone).includes(searchDigits))) ||renderHorariosDoDia()
+      (searchDigits.length >= 3 && (onlyDigits(c.cpfCnpj).includes(searchDigits) || onlyDigits(c.telefone).includes(searchDigits))) ||
       (searchTelKey && normalizarTelefoneChave(c.telefone) === searchTelKey);
   });
   document.getElementById('cli-count-label').textContent = `${clientes.length} cliente(s) cadastrado(s)${filtrados.length !== clientes.length ? ` • ${filtrados.length} encontrado(s)` : ''} — toque no nome ou em 👤 para ver a ficha`;
