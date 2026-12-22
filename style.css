@@ -175,8 +175,11 @@ tbody tr:nth-child(even) { background: var(--row-alt); }
 tbody tr:hover { background: var(--row-hover); color: var(--row-hover-text); }
 tbody tr:hover div[style*="color:var(--muted)"], tbody tr:hover code { color: var(--row-hover-text) !important; }
 
-.ig-link { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 700; color: #800040; background: #fce4ec; border: 1px solid #800040; padding: 1px 5px; text-decoration: none; margin-top: 2px; white-space: nowrap; }
+.ig-group { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 2px; }
+.ig-link { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 700; color: #800040; background: #fce4ec; border: 1px solid #800040; padding: 1px 5px; text-decoration: none; white-space: nowrap; }
 body.dark .ig-link { background: #3b1327; color: #f9a8d4; border-color: #f472b6; }
+.ig-link.pessoal { color: #0369a1; background: #e0f2fe; border-color: #0284c7; }
+body.dark .ig-link.pessoal { background: #0c2d48; color: #7dd3fc; border-color: #38bdf8; }
 
 /* ================= PREÇOS RÁPIDOS & ITENS OS ================= */
 .price-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }

@@ -152,7 +152,8 @@ function primeiraRespostaValida(promises) {
 }
 
 // ================= INSTAGRAM =================
-function parseInstagram(raw) {
+// ================= INSTAGRAM (TRABALHO & PESSOAL) =================
+function parseSingleInstagram(raw, fallbackTipo = 'trabalho') {
   const s = String(raw || '').trim();
   if (!s) return null;
   if (/^https?:\/\//i.test(s) || s.toLowerCase().includes('instagram.com')) {
@@ -161,13 +162,48 @@ function parseInstagram(raw) {
       const u = new URL(withProto), parts = u.pathname.split('/').filter(Boolean);
       if (parts.length && !['p','reel','reels','stories','explore','tv'].includes(parts[0].toLowerCase())) {
         const user = parts[0].replace(/^@+/, '');
-        return { handle: `@${user}`, url: `https://instagram.com/${encodeURIComponent(user)}` };
+        return { handle: `@${user}`, url: `https://instagram.com/${encodeURIComponent(user)}`, tipo: fallbackTipo };
       }
-      return { handle: 'Instagram', url: withProto };
-    } catch { return { handle: 'Instagram', url: withProto }; }
+      return { handle: 'Instagram', url: withProto, tipo: fallbackTipo };
+    } catch { return { handle: 'Instagram', url: withProto, tipo: fallbackTipo }; }
   }
   const user = s.replace(/^@+/, '').replace(/\s+/g, '');
-  return user ? { handle: `@${user}`, url: `https://instagram.com/${encodeURIComponent(user)}` } : null;
+  return user ? { handle: `@${user}`, url: `https://instagram.com/${encodeURIComponent(user)}`, tipo: fallbackTipo } : null;
+}
+
+function extrairListaInstagram(trabalhoRaw, pessoalRaw = '') {
+  const lista = [];
+  const vistos = new Set();
+
+  const processar = (str, tipoPadrao) => {
+    if (!str) return;
+    const partes = String(str).split(/[,;|\n]+|\s+(?=@|https?:\/\/)/).map(p => p.trim()).filter(Boolean);
+    partes.forEach((p, idx) => {
+      const tipo = (idx === 0) ? tipoPadrao : 'pessoal';
+      const item = parseSingleInstagram(p, tipo);
+      if (item && !vistos.has(item.handle.toLowerCase())) {
+        vistos.add(item.handle.toLowerCase());
+        lista.push(item);
+      }
+    });
+  };
+
+  processar(trabalhoRaw, 'trabalho');
+  processar(pessoalRaw, 'pessoal');
+  return lista;
+}
+
+function renderInstagramBadge(rawTrabalho, rawPessoal = '') {
+  const itens = extrairListaInstagram(rawTrabalho, rawPessoal);
+  if (!itens.length) return '';
+  const htmls = itens.map(it => {
+    const isPessoal = it.tipo === 'pessoal';
+    const icone = isPessoal ? '👤' : '📸';
+    const cls = isPessoal ? 'ig-link pessoal' : 'ig-link';
+    const title = isPessoal ? 'Instagram Pessoal' : 'Instagram Trabalho / Salão';
+    return `<a href="${escapeHtml(it.url)}" target="_blank" rel="noopener noreferrer" class="${cls}" title="${title}">${icone} ${escapeHtml(it.handle)}</a>`;
+  });
+  return `<div class="ig-group">${htmls.join('')}</div>`;
 }
 function renderInstagramBadge(raw) {
   const ig = parseInstagram(raw);
@@ -475,10 +511,17 @@ function handleSaveCliente(e) {
   const editId = document.getElementById('cli-edit-id').value, id = editId || uid();
   const existente = editId ? clientes.find(c => c.id === editId) : null;
   const dados = {
-    ...(existente || {}), id, nome: document.getElementById('cli-nome').value.trim(), cpfCnpj: document.getElementById('cli-cpfcnpj').value.trim(),
-    telefone: document.getElementById('cli-telefone').value.trim(), instagram: document.getElementById('cli-instagram').value.trim(),
-    endereco: document.getElementById('cli-endereco').value.trim(), cidade: titleCaseBr(document.getElementById('cli-cidade').value.trim()),
-    estado: document.getElementById('cli-estado').value.trim().toUpperCase(), criadoEm: existente?.criadoEm || Date.now()
+    ...(existente || {}),
+    id,
+    nome: document.getElementById('cli-nome').value.trim(),
+    cpfCnpj: document.getElementById('cli-cpfcnpj').value.trim(),
+    telefone: document.getElementById('cli-telefone').value.trim(),
+    instagram: document.getElementById('cli-instagram').value.trim(),
+    instagramPessoal: document.getElementById('cli-instagram-pessoal').value.trim(),
+    endereco: document.getElementById('cli-endereco').value.trim(),
+    cidade: titleCaseBr(document.getElementById('cli-cidade').value.trim()),
+    estado: document.getElementById('cli-estado').value.trim().toUpperCase(),
+    criadoEm: existente?.criadoEm || Date.now()
   };
   if (!editId) {
     const match = encontrarClienteCorrespondenteDetalhado('', dados.cpfCnpj, dados.telefone);
@@ -516,6 +559,8 @@ function editCliente(id) {
   document.getElementById('cli-endereco').value = c.endereco || ''; document.getElementById('cli-cidade').value = c.cidade || '';
   document.getElementById('cli-estado').value = c.estado || ''; cnpjConsultadoCli = onlyDigits(c.cpfCnpj);
   document.getElementById('cli-form-title').textContent = 'Editar Cliente'; document.getElementById('cli-submit-btn').textContent = '💾 Atualizar Cliente';
+  document.getElementById('cli-instagram').value = c.instagram || '';
+  document.getElementById('cli-instagram-pessoal').value = c.instagramPessoal || '';
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function deleteCliente(id) {
@@ -525,8 +570,12 @@ function deleteCliente(id) {
   showToast(navigator.onLine ? 'Cliente excluído.' : 'Excluído no aparelho.', navigator.onLine ? 'success' : 'warn');
 }
 function resetClienteForm() {
-  document.getElementById('cliente-form').reset(); document.getElementById('cli-edit-id').value = ''; cnpjConsultadoCli = '';
-  document.getElementById('cli-form-title').textContent = 'Cadastrar Cliente'; document.getElementById('cli-submit-btn').textContent = '💾 Salvar Cliente';
+  document.getElementById('cliente-form').reset();
+  document.getElementById('cli-edit-id').value = '';
+  document.getElementById('cli-instagram-pessoal').value = '';
+  cnpjConsultadoCli = '';
+  document.getElementById('cli-form-title').textContent = 'Cadastrar Cliente';
+  document.getElementById('cli-submit-btn').textContent = '💾 Salvar Cliente';
 }
 function onCliSearchInput() { cliRenderLimit = PAGE_SIZE; renderClientes(); }
 function mostrarMaisClientes() { cliRenderLimit += PAGE_SIZE; renderClientes(); }
@@ -687,7 +736,7 @@ function renderFichaCliente(cliId) {
   const infoPartes = [];
   if (c.cpfCnpj) infoPartes.push(`<span class="ficha-info-item"><strong>CPF/CNPJ:</strong> ${escapeHtml(c.cpfCnpj)}</span>`);
   if (c.telefone) infoPartes.push(`<span class="ficha-info-item"><strong>Telefone:</strong> ${escapeHtml(c.telefone)}</span>`);
-  if (c.instagram) infoPartes.push(`<span class="ficha-info-item">${renderInstagramBadge(c.instagram)}</span>`);
+  if (c.instagram || c.instagramPessoal) infoPartes.push(`<span class="ficha-info-item">${renderInstagramBadge(c.instagram, c.instagramPessoal)}</span>`);
   if (c.endereco) infoPartes.push(`<span class="ficha-info-item"><strong>Endereço:</strong> ${escapeHtml(c.endereco)}</span>`);
   if (cidUf) infoPartes.push(`<span class="ficha-info-item"><strong>Cidade/UF:</strong> ${escapeHtml(cidUf)}</span>`);
   if (ocAbertas > 0) infoPartes.push(`<span class="badge badge-cancelado">⚠️ ${ocAbertas} reclamação/ocorrência em aberto</span>`);
@@ -1028,18 +1077,32 @@ function usarBuscaComoNovoCliente() {
 }
 function aplicarClienteNaOs(id) {
   const c = clientes.find(i => i.id === id); if (!c) return;
-  osClienteTravadoId = c.id; osPermitirMesmoTelefone = false; document.getElementById('os-cliente-id').value = c.id;
-  document.getElementById('os-cli-nome').value = c.nome || ''; document.getElementById('os-cli-cpfcnpj').value = c.cpfCnpj || '';
-  document.getElementById('os-cli-telefone').value = c.telefone || ''; document.getElementById('os-cli-instagram').value = c.instagram || '';
-  document.getElementById('os-cli-endereco').value = c.endereco || ''; document.getElementById('os-cli-cidade').value = c.cidade || '';
-  document.getElementById('os-cli-estado').value = c.estado || ''; document.getElementById('os-cli-busca').value = '';
-  cnpjConsultadoOs = onlyDigits(c.cpfCnpj); document.getElementById('os-cli-resultados').classList.remove('open');
+  osClienteTravadoId = c.id;
+  osPermitirMesmoTelefone = false;
+  document.getElementById('os-cliente-id').value = c.id;
+  document.getElementById('os-cli-nome').value = c.nome || '';
+  document.getElementById('os-cli-cpfcnpj').value = c.cpfCnpj || '';
+  document.getElementById('os-cli-telefone').value = c.telefone || '';
+  document.getElementById('os-cli-instagram').value = c.instagram || '';
+  document.getElementById('os-cli-instagram-pessoal').value = c.instagramPessoal || '';
+  document.getElementById('os-cli-endereco').value = c.endereco || '';
+  document.getElementById('os-cli-cidade').value = c.cidade || '';
+  document.getElementById('os-cli-estado').value = c.estado || '';
+  document.getElementById('os-cli-busca').value = '';
+  cnpjConsultadoOs = onlyDigits(c.cpfCnpj);
+  document.getElementById('os-cli-resultados').classList.remove('open');
   verificarClienteExistenteOs();
 }
 function limparClienteDaOs() {
-  ['os-cliente-id','os-cli-busca','os-cli-nome','os-cli-cpfcnpj','os-cli-telefone','os-cli-instagram','os-cli-endereco','os-cli-cidade','os-cli-estado'].forEach(id => document.getElementById(id).value = '');
-  osClienteTravadoId = ''; osPermitirMesmoTelefone = false; cnpjConsultadoOs = '';
-  document.getElementById('os-cli-resultados').classList.remove('open'); verificarClienteExistenteOs();
+  ['os-cliente-id','os-cli-busca','os-cli-nome','os-cli-cpfcnpj','os-cli-telefone','os-cli-instagram','os-cli-instagram-pessoal','os-cli-endereco','os-cli-cidade','os-cli-estado'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  osClienteTravadoId = '';
+  osPermitirMesmoTelefone = false;
+  cnpjConsultadoOs = '';
+  document.getElementById('os-cli-resultados').classList.remove('open');
+  verificarClienteExistenteOs();
 }
 function onOsTelefoneInput() {
   osPermitirMesmoTelefone = false;
@@ -1061,19 +1124,38 @@ function encontrarClienteCorrespondente(nome, cpfCnpj, telefone = '') {
 }
 function verificarClienteExistenteOs() {
   const box = document.getElementById('os-cli-status-box');
-  const nome = document.getElementById('os-cli-nome').value.trim(), cpf = document.getElementById('os-cli-cpfcnpj').value.trim();
-  const tel = document.getElementById('os-cli-telefone').value.trim(), ig = document.getElementById('os-cli-instagram').value.trim();
-  const end = document.getElementById('os-cli-endereco').value.trim(), cid = document.getElementById('os-cli-cidade').value.trim();
+  const nome = document.getElementById('os-cli-nome').value.trim();
+  const cpf = document.getElementById('os-cli-cpfcnpj').value.trim();
+  const tel = document.getElementById('os-cli-telefone').value.trim();
+  const ig = document.getElementById('os-cli-instagram').value.trim();
+  const igPess = document.getElementById('os-cli-instagram-pessoal').value.trim();
+  const end = document.getElementById('os-cli-endereco').value.trim();
+  const cid = document.getElementById('os-cli-cidade').value.trim();
   const est = document.getElementById('os-cli-estado').value.trim().toUpperCase();
+
   const travado = osClienteTravadoId ? clientes.find(c => c.id === osClienteTravadoId) : null;
   if (!travado) osClienteTravadoId = '';
   const temTelValido = !!normalizarTelefoneChave(tel);
-  if (!travado && !nome && onlyDigits(cpf).length < 5 && !temTelValido) { document.getElementById('os-cliente-id').value = ''; box.className = 'cli-status-banner'; box.innerHTML = ''; return; }
+  if (!travado && !nome && onlyDigits(cpf).length < 5 && !temTelValido) {
+    document.getElementById('os-cliente-id').value = '';
+    box.className = 'cli-status-banner';
+    box.innerHTML = '';
+    return;
+  }
   const matchObj = travado ? { cliente: travado, motivo: '' } : encontrarClienteCorrespondenteDetalhado(nome, cpf, tel, osPermitirMesmoTelefone);
   const match = matchObj?.cliente || null;
   if (match) {
     document.getElementById('os-cliente-id').value = match.id;
-    const campos = [['Nome', nome, match.nome || ''], ['CPF/CNPJ', cpf, match.cpfCnpj || ''], ['Telefone', tel, match.telefone || ''], ['Instagram', ig, match.instagram || ''], ['Endereço', end, match.endereco || ''], ['Cidade', cid, match.cidade || ''], ['UF', est, String(match.estado || '').trim().toUpperCase()]];
+    const campos = [
+      ['Nome', nome, match.nome || ''],
+      ['CPF/CNPJ', cpf, match.cpfCnpj || ''],
+      ['Telefone', tel, match.telefone || ''],
+      ['Instagram Trabalho', ig, match.instagram || ''],
+      ['Instagram Pessoal', igPess, match.instagramPessoal || ''],
+      ['Endereço', end, match.endereco || ''],
+      ['Cidade', cid, match.cidade || ''],
+      ['UF', est, String(match.estado || '').trim().toUpperCase()]
+    ];
     const alterados = campos.filter(([, osV, cadV]) => osV !== '' && osV !== String(cadV).trim()).map(([lbl]) => lbl);
     const faltaNaOs = campos.some(([, osV, cadV]) => osV === '' && String(cadV).trim() !== '');
     const mkAtualizar = document.getElementById('os-atualizar-cli-check')?.checked || false;
@@ -1094,7 +1176,8 @@ function verificarClienteExistenteOs() {
     box.innerHTML = `${infoHtml}${acoes.length ? `<div class="btn-group">${acoes.join('')}</div>` : ''}`;
   } else {
     const mk = document.getElementById('os-salvar-novo-cli')?.checked || false;
-    document.getElementById('os-cliente-id').value = ''; box.className = 'cli-status-banner new';
+    document.getElementById('os-cliente-id').value = '';
+    box.className = 'cli-status-banner new';
     box.innerHTML = `<div>🆕 <strong>Cliente ainda não cadastrado.</strong></div><div class="btn-group"><label class="cli-save-check"><input type="checkbox" id="os-salvar-novo-cli" ${mk ? 'checked' : ''} />Salvar ao emitir OS</label><button type="button" class="btn btn-primary btn-sm" onclick="salvarClienteDaOs()">💾 Salvar agora</button></div>`;
   }
 }
@@ -1105,9 +1188,13 @@ function atualizarClienteDaOs(silencioso = false) {
   if (!cli) { if (!silencioso) showToast('Selecione um cliente cadastrado primeiro.', 'error'); return false; }
   const dadosAtualizados = { ...cli };
   const novos = {
-    nome: document.getElementById('os-cli-nome').value.trim(), cpfCnpj: document.getElementById('os-cli-cpfcnpj').value.trim(),
-    telefone: document.getElementById('os-cli-telefone').value.trim(), instagram: document.getElementById('os-cli-instagram').value.trim(),
-    endereco: document.getElementById('os-cli-endereco').value.trim(), cidade: titleCaseBr(document.getElementById('os-cli-cidade').value.trim()),
+    nome: document.getElementById('os-cli-nome').value.trim(),
+    cpfCnpj: document.getElementById('os-cli-cpfcnpj').value.trim(),
+    telefone: document.getElementById('os-cli-telefone').value.trim(),
+    instagram: document.getElementById('os-cli-instagram').value.trim(),
+    instagramPessoal: document.getElementById('os-cli-instagram-pessoal').value.trim(),
+    endereco: document.getElementById('os-cli-endereco').value.trim(),
+    cidade: titleCaseBr(document.getElementById('os-cli-cidade').value.trim()),
     estado: document.getElementById('os-cli-estado').value.trim().toUpperCase()
   };
   let mudou = false;
@@ -1127,14 +1214,25 @@ function atualizarClienteDaOs(silencioso = false) {
 }
 function salvarClienteDaOs(silencioso = false) {
   if (!currentUser) return null;
-  const nome = document.getElementById('os-cli-nome').value.trim(), cpfCnpj = document.getElementById('os-cli-cpfcnpj').value.trim();
-  const telefone = document.getElementById('os-cli-telefone').value.trim(), instagram = document.getElementById('os-cli-instagram').value.trim();
-  const endereco = document.getElementById('os-cli-endereco').value.trim(), cidade = titleCaseBr(document.getElementById('os-cli-cidade').value.trim());
+  const nome = document.getElementById('os-cli-nome').value.trim();
+  const cpfCnpj = document.getElementById('os-cli-cpfcnpj').value.trim();
+  const telefone = document.getElementById('os-cli-telefone').value.trim();
+  const instagram = document.getElementById('os-cli-instagram').value.trim();
+  const instagramPessoal = document.getElementById('os-cli-instagram-pessoal').value.trim();
+  const endereco = document.getElementById('os-cli-endereco').value.trim();
+  const cidade = titleCaseBr(document.getElementById('os-cli-cidade').value.trim());
   const estado = document.getElementById('os-cli-estado').value.trim().toUpperCase();
-  if (!nome && !cpfCnpj && !telefone && !instagram && !endereco && !cidade && !estado) { if (!silencioso) showToast('Preencha algum dado antes de salvar.', 'error'); return null; }
-  const id = uid(), novoCli = { id, nome, cpfCnpj, telefone, instagram, endereco, cidade, estado, criadoEm: Date.now() };
+
+  if (!nome && !cpfCnpj && !telefone && !instagram && !instagramPessoal && !endereco && !cidade && !estado) {
+    if (!silencioso) showToast('Preencha algum dado antes de salvar.', 'error');
+    return null;
+  }
+  const id = uid(), novoCli = { id, nome, cpfCnpj, telefone, instagram, instagramPessoal, endereco, cidade, estado, criadoEm: Date.now() };
   userRef().collection('clientes').doc(id).set(novoCli).catch(() => {});
-  clientes.unshift(novoCli); osClienteTravadoId = id; osPermitirMesmoTelefone = false; document.getElementById('os-cliente-id').value = id;
+  clientes.unshift(novoCli);
+  osClienteTravadoId = id;
+  osPermitirMesmoTelefone = false;
+  document.getElementById('os-cliente-id').value = id;
   if (!silencioso) {
     showToast(navigator.onLine ? 'Cliente salvo no cadastro!' : 'Salvo no aparelho!', navigator.onLine ? 'success' : 'warn');
     verificarClienteExistenteOs(); renderClientes();
@@ -2130,16 +2228,27 @@ function coletarDadosOs() {
   let numero = document.getElementById('os-numero').value.trim() || proximoNumeroOs();
   if (!editId && numero === osNumeroSugerido && ordens.some(o => o.numero === numero)) numero = proximoNumeroOs();
   return {
-    id: editId || uid(), numero, data: document.getElementById('os-data').value || todayIso(), status: document.getElementById('os-status').value,
+    id: editId || uid(),
+    numero,
+    data: document.getElementById('os-data').value || todayIso(),
+    status: document.getElementById('os-status').value,
     clienteId: document.getElementById('os-cliente-id').value,
     cliente: {
-      nome: document.getElementById('os-cli-nome').value.trim(), cpfCnpj: document.getElementById('os-cli-cpfcnpj').value.trim(),
-      telefone: document.getElementById('os-cli-telefone').value.trim(), instagram: document.getElementById('os-cli-instagram').value.trim(),
-      endereco: document.getElementById('os-cli-endereco').value.trim(), cidade: titleCaseBr(document.getElementById('os-cli-cidade').value.trim()),
+      nome: document.getElementById('os-cli-nome').value.trim(),
+      cpfCnpj: document.getElementById('os-cli-cpfcnpj').value.trim(),
+      telefone: document.getElementById('os-cli-telefone').value.trim(),
+      instagram: document.getElementById('os-cli-instagram').value.trim(),
+      instagramPessoal: document.getElementById('os-cli-instagram-pessoal').value.trim(),
+      endereco: document.getElementById('os-cli-endereco').value.trim(),
+      cidade: titleCaseBr(document.getElementById('os-cli-cidade').value.trim()),
       estado: document.getElementById('os-cli-estado').value.trim().toUpperCase()
     },
-    itens: osItens.map(i => ({ produto:i.produto||OPCOES_SERVICO[0], qtd:Number(i.qtd)||1, valorUnit:parseMoney(i.valorUnit) })),
-    subtotal, desconto, total, observacoes: document.getElementById('os-obs').value.trim(), criadoEm: ex?.criadoEm || Date.now()
+    itens: osItens.map(i => ({ produto: i.produto || OPCOES_SERVICO[0], qtd: Number(i.qtd) || 1, valorUnit: parseMoney(i.valorUnit) })),
+    subtotal,
+    desconto,
+    total,
+    observacoes: document.getElementById('os-obs').value.trim(),
+    criadoEm: ex?.criadoEm || Date.now()
   };
 }
 function salvarOsInternal() {
@@ -2154,28 +2263,51 @@ function salvarOsInternal() {
 function handleSaveOs(e) { e.preventDefault(); salvarOsInternal(); }
 function resetOsForm() {
   document.getElementById('os-form').reset();
-  ['os-edit-id','os-cliente-id','os-cli-busca','os-cli-instagram','os-cli-cidade','os-cli-estado'].forEach(id => document.getElementById(id).value = '');
-  osClienteTravadoId = ''; osPermitirMesmoTelefone = false; cnpjConsultadoOs = ''; document.getElementById('os-cli-resultados').classList.remove('open');
-  osNumeroSugerido = proximoNumeroOs(); document.getElementById('os-numero').value = osNumeroSugerido;
-  document.getElementById('os-data').value = todayIso(); document.getElementById('os-status').value = 'Concluída - NF não emitida';
-  document.getElementById('os-desconto').value = '0,00'; document.getElementById('os-form-title').textContent = 'Emitir Nova Ordem de Serviço';
-  osItens = []; addOsItem(); verificarClienteExistenteOs();
+  ['os-edit-id','os-cliente-id','os-cli-busca','os-cli-instagram','os-cli-instagram-pessoal','os-cli-cidade','os-cli-estado'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  osClienteTravadoId = '';
+  osPermitirMesmoTelefone = false;
+  cnpjConsultadoOs = '';
+  document.getElementById('os-cli-resultados').classList.remove('open');
+  osNumeroSugerido = proximoNumeroOs();
+  document.getElementById('os-numero').value = osNumeroSugerido;
+  document.getElementById('os-data').value = todayIso();
+  document.getElementById('os-status').value = 'Concluída - NF não emitida';
+  document.getElementById('os-desconto').value = '0,00';
+  document.getElementById('os-form-title').textContent = 'Emitir Nova Ordem de Serviço';
+  osItens = [];
+  addOsItem();
+  verificarClienteExistenteOs();
 }
 function editOs(id) {
   const o = ordens.find(i => i.id === id); if (!o) return;
-  document.getElementById('os-edit-id').value = o.id; document.getElementById('os-numero').value = o.numero || '';
-  document.getElementById('os-data').value = o.data || todayIso(); document.getElementById('os-status').value = OPCOES_STATUS.includes(o.status) ? o.status : 'Concluída - NF não emitida';
-  document.getElementById('os-cliente-id').value = o.clienteId || ''; document.getElementById('os-cli-busca').value = '';
+  document.getElementById('os-edit-id').value = o.id;
+  document.getElementById('os-numero').value = o.numero || '';
+  document.getElementById('os-data').value = o.data || todayIso();
+  document.getElementById('os-status').value = OPCOES_STATUS.includes(o.status) ? o.status : 'Concluída - NF não emitida';
+  document.getElementById('os-cliente-id').value = o.clienteId || '';
+  document.getElementById('os-cli-busca').value = '';
   const cliCad = o.clienteId ? clientes.find(c => c.id === o.clienteId) : null;
-  osClienteTravadoId = cliCad ? cliCad.id : ''; osPermitirMesmoTelefone = false;
-  document.getElementById('os-cli-nome').value = o.cliente?.nome || ''; document.getElementById('os-cli-cpfcnpj').value = o.cliente?.cpfCnpj || '';
-  document.getElementById('os-cli-telefone').value = o.cliente?.telefone || ''; document.getElementById('os-cli-instagram').value = o.cliente?.instagram || cliCad?.instagram || '';
-  document.getElementById('os-cli-endereco').value = o.cliente?.endereco || ''; document.getElementById('os-cli-cidade').value = o.cliente?.cidade || '';
-  document.getElementById('os-cli-estado').value = o.cliente?.estado || ''; cnpjConsultadoOs = onlyDigits(o.cliente?.cpfCnpj);
-  document.getElementById('os-desconto').value = (o.desconto || 0).toFixed(2).replace('.', ','); document.getElementById('os-obs').value = o.observacoes || '';
-  osItens = (o.itens && o.itens.length) ? o.itens.map(i => ({ id:uid(), produto:i.produto||OPCOES_SERVICO[0], qtd:i.qtd, valorUnit:Number(i.valorUnit||0).toFixed(2).replace('.', ',') })) : [{ id:uid(), produto:OPCOES_SERVICO[0], qtd:1, valorUnit:'' }];
+  osClienteTravadoId = cliCad ? cliCad.id : '';
+  osPermitirMesmoTelefone = false;
+  document.getElementById('os-cli-nome').value = o.cliente?.nome || '';
+  document.getElementById('os-cli-cpfcnpj').value = o.cliente?.cpfCnpj || '';
+  document.getElementById('os-cli-telefone').value = o.cliente?.telefone || '';
+  document.getElementById('os-cli-instagram').value = o.cliente?.instagram || cliCad?.instagram || '';
+  document.getElementById('os-cli-instagram-pessoal').value = o.cliente?.instagramPessoal || cliCad?.instagramPessoal || '';
+  document.getElementById('os-cli-endereco').value = o.cliente?.endereco || '';
+  document.getElementById('os-cli-cidade').value = o.cliente?.cidade || '';
+  document.getElementById('os-cli-estado').value = o.cliente?.estado || '';
+  cnpjConsultadoOs = onlyDigits(o.cliente?.cpfCnpj);
+  document.getElementById('os-desconto').value = (o.desconto || 0).toFixed(2).replace('.', ',');
+  document.getElementById('os-obs').value = o.observacoes || '';
+  osItens = (o.itens && o.itens.length) ? o.itens.map(i => ({ id: uid(), produto: i.produto || OPCOES_SERVICO[0], qtd: i.qtd, valorUnit: Number(i.valorUnit || 0).toFixed(2).replace('.', ',') })) : [{ id: uid(), produto: OPCOES_SERVICO[0], qtd: 1, valorUnit: '' }];
   document.getElementById('os-form-title').textContent = `Editando ${o.numero}`;
-  renderOsItens(); verificarClienteExistenteOs(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  renderOsItens();
+  verificarClienteExistenteOs();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function deleteOs(id) {
   if (!confirm('Deseja excluir esta Ordem de Serviço?')) return;
@@ -2212,7 +2344,7 @@ function renderOsList() {
     const cliCad = (o.clienteId ? clientes.find(c => c.id === o.clienteId) : null) || encontrarClienteCorrespondente(o.cliente?.nome, o.cliente?.cpfCnpj, o.cliente?.telefone);
     const igRaw = o.cliente?.instagram || cliCad?.instagram || '';
     const cpfHtml = o.cliente?.cpfCnpj ? `<div style="font-size:0.78rem; color:var(--muted); cursor:pointer; margin-top:2px;" onclick="copiarCpfOs('${o.id}')" title="Toque para copiar CPF/CNPJ">📋 ${escapeHtml(o.cliente.cpfCnpj)}</div>` : '';
-    const igHtml = igRaw ? `<div>${renderInstagramBadge(igRaw)}</div>` : '';
+    const igHtml = renderInstagramBadge(o.cliente?.instagram || cliCad?.instagram, o.cliente?.instagramPessoal || cliCad?.instagramPessoal);
     const nomeRaw = escapeHtml(o.cliente?.nome) || '<span style="color:#94a3b8">(Não informado)</span>';
     const nomeHtml = cliCad
       ? `<span class="cli-name-link" style="font-weight:700;" onclick="abrirFichaCliente('${cliCad.id}')" title="Abrir Ficha do Cliente">${nomeRaw}</span>`
