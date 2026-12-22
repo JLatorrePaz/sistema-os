@@ -703,14 +703,18 @@ function abrirFichaCliente(cliId) {
   if (!c) { showToast('Cliente não encontrado no cadastro.', 'error'); return; }
   fichaClienteAtualId = cliId;
   fecharFormOcorrenciaFicha();
+  fecharFormNotaFiscalFicha();
   document.getElementById('cliente-ficha-modal').classList.add('open');
   renderFichaCliente(cliId);
+  carregarNotasFiscaisFicha(cliId);
 }
 
 function fecharFichaCliente() {
   document.getElementById('cliente-ficha-modal').classList.remove('open');
   fichaClienteAtualId = '';
   fecharFormOcorrenciaFicha();
+  fecharFormNotaFiscalFicha();
+  fichaNotasFiscais = [];
   if (chartInstances.fichaEvolucao) { chartInstances.fichaEvolucao.destroy(); chartInstances.fichaEvolucao = null; }
   if (chartInstances.fichaDivisao) { chartInstances.fichaDivisao.destroy(); chartInstances.fichaDivisao = null; }
 }
@@ -4641,7 +4645,342 @@ function restaurarBackupJson(event) {
   };
   reader.readAsText(file);
 }
+// ================= NOTAS FISCAIS (GAVETA SEPARADA SOB DEMANDA) =================
+let fichaNotasFiscais = [], fichaNfCarregando = false, fichaNfArquivoTemp = null;
+const NF_MAX_BASE64_CHARS = 950000; // ~700 KB bruto (seguro abaixo do limite de 1 MB do Firestore)
 
+function formatarTamanhoArquivo(bytes) {
+  const b = Number(bytes) || 0;
+  if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+  if (b >= 1024) return `${Math.round(b / 1024)} KB`;
+  return `${b} B`;
+}
+
+function lerArquivoComoDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('Erro ao ler o arquivo.'));
+    r.readAsDataURL(file);
+  });
+}
+
+function dataUrlParaBlob(dataUrl) {
+  const [meta, b64] = String(dataUrl || '').split(',');
+  const mimeMatch = (meta || '').match(/data:([^;]+);base64/);
+  const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+  const bin = atob(b64 || '');
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+function comprimirImagemParaNf(file, maxChars = NF_MAX_BASE64_CHARS) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objUrl);
+      const tentativas = [
+        { maxDim: 1600, q: 0.78 },
+        { maxDim: 1280, q: 0.68 },
+        { maxDim: 1000, q: 0.56 }
+      ];
+      for (const { maxDim, q } of tentativas) {
+        let w = img.width, h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w >= h) { h = Math.round(h * (maxDim / w)); w = maxDim; }
+          else { w = Math.round(w * (maxDim / h)); h = maxDim; }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', q);
+        if (dataUrl.length <= maxChars) {
+          const nomeJpg = (file.name || 'nota.jpg').replace(/\.[^.]+$/, '') + '.jpg';
+          resolve({
+            nome: nomeJpg,
+            tipo: 'image/jpeg',
+            tamanho: Math.round((dataUrl.length * 3) / 4),
+            dataUrl
+          });
+          return;
+        }
+      }
+      reject(new Error('Foto ficou grande demais mesmo comprimida. Tente usar um link do Drive.'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(objUrl); reject(new Error('Não foi possível abrir esta imagem.')); };
+    img.src = objUrl;
+  });
+}
+
+function popularSelectOsNotaFiscal(cliId) {
+  const sel = document.getElementById('ficha-nf-os');
+  if (!sel) return;
+  const c = clientes.find(x => x.id === cliId);
+  if (!c) { sel.innerHTML = `<option value="">Sem OS vinculada</option>`; return; }
+  const st = obterHistoricoCliente(c);
+  sel.innerHTML = `<option value="">Sem OS vinculada</option>` +
+    st.osList.map(o => `<option value="${escapeHtml(o.numero)}">${escapeHtml(o.numero)} (${formatDateBr(o.data)} - ${formatMoney(o.total)})</option>`).join('');
+}
+
+async function carregarNotasFiscaisFicha(cliId) {
+  if (!currentUser || !cliId) return;
+  fichaNfCarregando = true;
+  fichaNotasFiscais = [];
+  popularSelectOsNotaFiscal(cliId);
+  renderNotasFiscaisFicha();
+  try {
+    const snap = await userRef().collection('notas_fiscais').where('clienteId', '==', cliId).get();
+    if (fichaClienteAtualId !== cliId) return;
+    fichaNotasFiscais = snap.docs
+      .map(d => ({ ...d.data(), id: d.id }))
+      .sort((a, b) => (b.data || '').localeCompare(a.data || '') || (b.criadoEm || 0) - (a.criadoEm || 0));
+  } catch (err) {
+    if (fichaClienteAtualId !== cliId) return;
+    console.warn('Erro ao carregar NFs:', err);
+    showToast('Erro ao carregar Notas Fiscais (verifique sua conexão).', 'warn');
+  } finally {
+    if (fichaClienteAtualId === cliId) {
+      fichaNfCarregando = false;
+      renderNotasFiscaisFicha();
+    }
+  }
+}
+
+function renderNotasFiscaisFicha() {
+  const listaEl = document.getElementById('ficha-nf-lista');
+  const subEl = document.getElementById('ficha-nf-sub');
+  if (!listaEl) return;
+
+  if (fichaNfCarregando) {
+    if (subEl) subEl.textContent = 'Carregando Notas Fiscais deste cliente...';
+    listaEl.innerHTML = `<div class="empty-state" style="padding:1rem;">⏳ Buscando notas fiscais...</div>`;
+    return;
+  }
+
+  const totalBytes = fichaNotasFiscais.reduce((s, n) => s + (Number(n.arquivoTamanho) || 0), 0);
+  if (subEl) {
+    subEl.textContent = fichaNotasFiscais.length
+      ? `${fichaNotasFiscais.length} nota(s) anexada(s)${totalBytes ? ` • ${formatarTamanhoArquivo(totalBytes)}` : ''} — gaveta separada`
+      : 'Salvas em gaveta separada — só carrega ao abrir este cliente (até 700 KB por arquivo)';
+  }
+
+  if (!fichaNotasFiscais.length) {
+    listaEl.innerHTML = `<div class="empty-state" style="padding:1rem;">Nenhuma Nota Fiscal anexada para este cliente ainda.</div>`;
+    return;
+  }
+
+  listaEl.innerHTML = `<div class="ficha-nf-list">` + fichaNotasFiscais.map(nf => {
+    const temArq = !!nf.arquivoBase64;
+    const temLink = /^https?:\/\//i.test(String(nf.linkExterno || '').trim());
+    const metaPartes = [];
+    if (nf.arquivoNome) metaPartes.push(`📎 ${nf.arquivoNome}${nf.arquivoTamanho ? ` (${formatarTamanhoArquivo(nf.arquivoTamanho)})` : ''}`);
+    if (nf.obs) metaPartes.push(`📝 ${nf.obs}`);
+    if (temLink && !temArq) metaPartes.push(`🔗 Link externo`);
+
+    return `<div class="ficha-nf-item ${temLink && !temArq ? 'com-link' : ''}">
+      <div class="ficha-nf-body">
+        <div class="ficha-nf-head">
+          <strong>${escapeHtml(nf.numero || 'Nota Fiscal')}</strong>
+          <span class="badge badge-agendado">${formatDateBr(nf.data)}</span>
+          ${nf.valor > 0 ? `<span class="badge badge-concluida">${formatMoney(nf.valor)}</span>` : ''}
+          ${nf.osNumero ? `<span class="badge badge-sem-nf">${escapeHtml(nf.osNumero)}</span>` : ''}
+        </div>
+        ${metaPartes.length ? `<div class="ficha-nf-meta">${escapeHtml(metaPartes.join(' • '))}</div>` : ''}
+      </div>
+      <div class="btn-group">
+        ${temArq ? `<button type="button" class="btn btn-primary btn-sm" onclick="abrirNotaFiscalFicha('${nf.id}')">📄 Abrir</button>` : ''}
+        ${temArq ? `<button type="button" class="btn btn-outline btn-sm" onclick="baixarNotaFiscalFicha('${nf.id}')" title="Baixar arquivo">⬇️</button>` : ''}
+        ${temLink ? `<a href="${escapeHtml(nf.linkExterno)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">🔗 Link</a>` : ''}
+        <button type="button" class="btn btn-danger btn-sm" onclick="excluirNotaFiscalFicha('${nf.id}')" title="Excluir NF">🗑️</button>
+      </div>
+    </div>`;
+  }).join('') + `</div>`;
+}
+
+function toggleFormNotaFiscalFicha() {
+  const form = document.getElementById('ficha-nf-form');
+  if (!form) return;
+  if (form.style.display === 'block') { fecharFormNotaFiscalFicha(); return; }
+  popularSelectOsNotaFiscal(fichaClienteAtualId);
+  fichaNfArquivoTemp = null;
+  form.reset();
+  document.getElementById('ficha-nf-data').value = todayIso();
+  document.getElementById('ficha-nf-arquivo-info').textContent = 'Fotos grandes são comprimidas automaticamente.';
+  document.getElementById('ficha-nf-arquivo-info').style.color = 'var(--muted)';
+  form.style.display = 'block';
+  document.getElementById('ficha-nf-numero').focus();
+}
+
+function fecharFormNotaFiscalFicha() {
+  const form = document.getElementById('ficha-nf-form');
+  if (form) { form.style.display = 'none'; form.reset(); }
+  const info = document.getElementById('ficha-nf-arquivo-info');
+  if (info) { info.textContent = 'Fotos grandes são comprimidas automaticamente.'; info.style.color = 'var(--muted)'; }
+  fichaNfArquivoTemp = null;
+}
+
+async function onNotaFiscalFileChange(event) {
+  const file = event.target.files?.[0];
+  const info = document.getElementById('ficha-nf-arquivo-info');
+  fichaNfArquivoTemp = null;
+  if (!file) {
+    if (info) { info.textContent = 'Fotos grandes são comprimidas automaticamente.'; info.style.color = 'var(--muted)'; }
+    return;
+  }
+
+  const isImg = /^image\//i.test(file.type || '');
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+  if (!isImg && !isPdf) {
+    event.target.value = '';
+    if (info) { info.textContent = '❌ Envie apenas PDF ou imagem (JPG/PNG).'; info.style.color = 'var(--danger)'; }
+    return;
+  }
+
+  try {
+    if (info) { info.textContent = '⏳ Preparando arquivo...'; info.style.color = 'var(--muted)'; }
+    if (isImg && file.size > 600 * 1024) {
+      fichaNfArquivoTemp = await comprimirImagemParaNf(file);
+      if (info) {
+        info.textContent = `✅ Foto comprimida e pronta (${formatarTamanhoArquivo(fichaNfArquivoTemp.tamanho)}).`;
+        info.style.color = 'var(--success)';
+      }
+      return;
+    }
+
+    const dataUrl = await lerArquivoComoDataUrl(file);
+    if (dataUrl.length > NF_MAX_BASE64_CHARS) {
+      if (isImg) {
+        fichaNfArquivoTemp = await comprimirImagemParaNf(file);
+        if (info) {
+          info.textContent = `✅ Foto comprimida e pronta (${formatarTamanhoArquivo(fichaNfArquivoTemp.tamanho)}).`;
+          info.style.color = 'var(--success)';
+        }
+        return;
+      }
+      event.target.value = '';
+      if (info) {
+        info.textContent = `❌ Este PDF tem ${formatarTamanhoArquivo(file.size)} (limite: ~700 KB). Use o campo de Link (Google Drive) ao lado.`;
+        info.style.color = 'var(--danger)';
+      }
+      return;
+    }
+
+    fichaNfArquivoTemp = {
+      nome: file.name || (isPdf ? 'nota.pdf' : 'nota.jpg'),
+      tipo: isPdf ? 'application/pdf' : (file.type || 'image/jpeg'),
+      tamanho: file.size || Math.round((dataUrl.length * 3) / 4),
+      dataUrl
+    };
+    if (info) {
+      info.textContent = `✅ Pronto para salvar: ${fichaNfArquivoTemp.nome} (${formatarTamanhoArquivo(fichaNfArquivoTemp.tamanho)}).`;
+      info.style.color = 'var(--success)';
+    }
+  } catch (err) {
+    event.target.value = '';
+    fichaNfArquivoTemp = null;
+    if (info) { info.textContent = `❌ ${err.message || 'Erro ao preparar arquivo.'}`; info.style.color = 'var(--danger)'; }
+  }
+}
+
+async function handleSaveNotaFiscalFicha(e) {
+  e.preventDefault();
+  if (!currentUser || !fichaClienteAtualId) return;
+
+  const numero = document.getElementById('ficha-nf-numero').value.trim();
+  const data = document.getElementById('ficha-nf-data').value || todayIso();
+  const valor = parseMoney(document.getElementById('ficha-nf-valor').value);
+  const osNumero = document.getElementById('ficha-nf-os').value;
+  const linkExterno = document.getElementById('ficha-nf-link').value.trim();
+  const obs = document.getElementById('ficha-nf-obs').value.trim();
+
+  if (!fichaNfArquivoTemp && !linkExterno) {
+    showToast('Anexe um PDF/foto ou cole um link do Google Drive.', 'warn');
+    return;
+  }
+  if (linkExterno && !/^https?:\/\//i.test(linkExterno)) {
+    showToast('O link precisa começar com http:// ou https://', 'warn');
+    return;
+  }
+
+  const btn = document.getElementById('ficha-nf-submit-btn');
+  btn.disabled = true; btn.textContent = '⏳ Salvando...';
+
+  const id = uid();
+  const docData = {
+    id,
+    clienteId: fichaClienteAtualId,
+    numero: numero || (fichaNfArquivoTemp ? fichaNfArquivoTemp.nome.replace(/\.[^.]+$/, '') : 'Nota Fiscal'),
+    data,
+    valor,
+    osNumero,
+    obs,
+    linkExterno,
+    arquivoNome: fichaNfArquivoTemp?.nome || '',
+    arquivoTipo: fichaNfArquivoTemp?.tipo || '',
+    arquivoTamanho: fichaNfArquivoTemp?.tamanho || 0,
+    arquivoBase64: fichaNfArquivoTemp?.dataUrl || '',
+    criadoEm: Date.now()
+  };
+
+  try {
+    const prom = userRef().collection('notas_fiscais').doc(id).set(docData);
+    if (navigator.onLine) await prom;
+    else prom.catch(() => {});
+
+    fichaNotasFiscais.unshift(docData);
+    fichaNotasFiscais.sort((a, b) => (b.data || '').localeCompare(a.data || '') || (b.criadoEm || 0) - (a.criadoEm || 0));
+    fecharFormNotaFiscalFicha();
+    renderNotasFiscaisFicha();
+    showToast(navigator.onLine ? '📄 Nota Fiscal salva com sucesso!' : '📄 Nota Fiscal salva na fila offline!', navigator.onLine ? 'success' : 'warn');
+  } catch (err) {
+    console.warn('Erro ao salvar NF:', err);
+    showToast('Erro ao salvar NF. Se o arquivo for grande, use o link do Drive.', 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = '💾 Salvar NF';
+  }
+}
+
+function abrirNotaFiscalFicha(nfId) {
+  const nf = fichaNotasFiscais.find(x => x.id === nfId);
+  if (!nf || !nf.arquivoBase64) return;
+  try {
+    const blob = dataUrlParaBlob(nf.arquivoBase64);
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch {
+    showToast('Não foi possível abrir o arquivo. Tente baixar.', 'error');
+  }
+}
+
+function baixarNotaFiscalFicha(nfId) {
+  const nf = fichaNotasFiscais.find(x => x.id === nfId);
+  if (!nf || !nf.arquivoBase64) return;
+  try {
+    const blob = dataUrlParaBlob(nf.arquivoBase64);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nf.arquivoNome || `${nf.numero || 'nota-fiscal'}.pdf`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } catch {
+    showToast('Erro ao baixar o arquivo.', 'error');
+  }
+}
+
+function excluirNotaFiscalFicha(nfId) {
+  if (!confirm('Excluir esta Nota Fiscal do cliente?')) return;
+  fichaNotasFiscais = fichaNotasFiscais.filter(x => x.id !== nfId);
+  renderNotasFiscaisFicha();
+  userRef().collection('notas_fiscais').doc(nfId).delete().catch(() => showToast('Erro ao excluir NF.', 'error'));
+  showToast('Nota Fiscal removida.');
+}
 function init() {
   aplicarTema(localStorage.getItem(DARK_MODE_KEY) === '1');
   carregarIgnoradosDuplicados();

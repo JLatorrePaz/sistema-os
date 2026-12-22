@@ -1090,6 +1090,47 @@
       </form>
 
       <div id="ficha-oc-lista"></div>
+      <div class="card" style="border-left:4px solid var(--primary);">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">📄 Notas Fiscais (PDF / Foto / Link)</h3>
+          <span class="card-subtitle" id="ficha-nf-sub">Salvas em gaveta separada — só carrega ao abrir este cliente (até 700 KB por arquivo)</span>
+        </div>
+        <button type="button" id="ficha-nf-btn-novo" class="btn btn-primary btn-sm" onclick="toggleFormNotaFiscalFicha()">+ Anexar NF</button>
+      </div>
+
+      <form id="ficha-nf-form" onsubmit="handleSaveNotaFiscalFicha(event)" style="display:none; background:#f8fafc; padding:0.75rem; border:1px solid var(--border); margin-bottom:0.75rem;">
+        <div class="grid" style="margin-bottom:0.65rem;">
+          <div class="form-group"><label for="ficha-nf-numero">Nº da NF</label><input type="text" id="ficha-nf-numero" placeholder="Ex: NF-00145" /></div>
+          <div class="form-group"><label for="ficha-nf-data">Data de Emissão</label><input type="date" id="ficha-nf-data" required /></div>
+          <div class="form-group"><label for="ficha-nf-valor">Valor (R$ - Opcional)</label><input type="text" inputmode="decimal" id="ficha-nf-valor" placeholder="0,00" /></div>
+          <div class="form-group">
+            <label for="ficha-nf-os">OS Relacionada (Opcional)</label>
+            <select id="ficha-nf-os"><option value="">Sem OS vinculada</option></select>
+          </div>
+        </div>
+        <div class="grid-2" style="margin-bottom:0.65rem;">
+          <div class="form-group">
+            <label for="ficha-nf-arquivo">Anexar PDF ou Foto (máx. 700 KB)</label>
+            <input type="file" id="ficha-nf-arquivo" accept=".pdf,image/*" onchange="onNotaFiscalFileChange(event)" />
+            <span id="ficha-nf-arquivo-info" style="font-size:11px; color:var(--muted);">Fotos grandes são comprimidas automaticamente.</span>
+          </div>
+          <div class="form-group">
+            <label for="ficha-nf-link">Ou cole um Link (Drive / Prefeitura — Opcional)</label>
+            <input type="url" id="ficha-nf-link" placeholder="https://drive.google.com/..." />
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:0.75rem;">
+          <label for="ficha-nf-obs">Observação (Opcional)</label>
+          <input type="text" id="ficha-nf-obs" placeholder="Ex: Referente à afiação de dezembro, enviada por e-mail..." />
+        </div>
+        <div class="btn-group" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="fecharFormNotaFiscalFicha()">Cancelar</button>
+          <button type="submit" id="ficha-nf-submit-btn" class="btn btn-success btn-sm">💾 Salvar NF</button>
+        </div>
+      </form>
+
+      <div id="ficha-nf-lista"></div>
     </div>
 
     <div class="card">
