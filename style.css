@@ -612,3 +612,9 @@ body.dark input[type="time"] {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
   width: 100%; padding-top: 4px; border-top: 1px solid var(--hi-in);
 }
+/* Exceção para deixar a logo AP redonda no login e no topo */
+.logo-redonda {
+  border-radius: 50% !important;
+  object-fit: cover;
+  display: block;
+}
