@@ -569,3 +569,36 @@ body.dark input[type="time"] {
 .cnf-alerta.warn { display: block; background: var(--warn-bg); border-color: var(--warning); color: var(--warning); }
 .cnf-alerta.ok { display: block; background: var(--rec-bg); border-color: var(--success); color: var(--success); }
 .cnf-file-hint { font-size: 11px; color: var(--muted); word-break: break-word; }
+/* ================= CONTROLE DE VIAGEM / SEMANA (GASTOS) ================= */
+.gasto-periodo-bar {
+  background: var(--win-alt); border: 1px solid var(--lo-in); padding: 8px;
+  margin-bottom: 8px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px;
+}
+.gasto-periodo-datas {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px;
+}
+.gasto-periodo-datas > div { min-width: 135px; }
+.gasto-periodo-datas span {
+  display: block; font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 2px;
+}
+.gasto-viagem-resumo {
+  background: var(--surface); border: 2px solid var(--primary); border-left-width: 6px;
+  padding: 9px 10px; margin-bottom: 10px; display: none; flex-direction: column; gap: 6px;
+}
+.gasto-viagem-resumo.open { display: flex; }
+.gasto-viagem-resumo.lucro-ok { border-color: var(--success); background: var(--rec-bg); }
+.gasto-viagem-resumo.lucro-warn { border-color: var(--warning); background: var(--warn-bg); }
+.gasto-viagem-resumo.lucro-bad { border-color: var(--danger); background: var(--desp-bg); }
+.gasto-viagem-head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px;
+}
+.gasto-viagem-nums {
+  display: flex; flex-wrap: wrap; gap: 10px 18px; font-size: 12px; align-items: center;
+}
+.gasto-cat-chips {
+  display: flex; flex-wrap: wrap; gap: 4px;
+}
+.gasto-cat-chip {
+  background: var(--surface); border: 1px solid var(--lo-in); padding: 2px 6px;
+  font-size: 11px; font-family: var(--font-num); color: var(--text);
+}

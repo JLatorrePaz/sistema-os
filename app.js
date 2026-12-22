@@ -4297,6 +4297,78 @@ function abrirBuscaGoogleMapsRegiao() {
 }
 
 // ================= GASTOS =================
+// ================= GASTOS & CONTROLE DE VIAGENS =================
+function getIntervaloSemana(offsetSemanas = 0) {
+  const hoje = new Date();
+  const diaSem = hoje.getDay(); // 0=Dom, 1=Seg, ..., 6=Sáb
+  const diffSeg = diaSem === 0 ? -6 : 1 - diaSem;
+  const seg = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + diffSeg + (offsetSemanas * 7));
+  const dom = new Date(seg.getFullYear(), seg.getMonth(), seg.getDate() + 6);
+  return { ini: toIsoDate(seg), fim: toIsoDate(dom) };
+}
+
+function getGastoRange() {
+  const elIni = document.getElementById('gasto-data-ini');
+  const elFim = document.getElementById('gasto-data-fim');
+  if (!elIni || !elFim) return { ini: '', fim: '', isSingle: false, ativo: false };
+  let ini = elIni.value, fim = elFim.value;
+  if (!ini && fim) { ini = fim; fim = ''; }
+  if (!ini) return { ini: '', fim: '', isSingle: false, ativo: false };
+  if (!fim || fim === ini) return { ini, fim: ini, isSingle: true, ativo: true };
+  if (fim < ini) return { ini: fim, fim: ini, isSingle: false, ativo: true };
+  return { ini, fim, isSingle: false, ativo: true };
+}
+
+function selecionarGastoPeriodoRapido(tipo) {
+  const elIni = document.getElementById('gasto-data-ini');
+  const elFim = document.getElementById('gasto-data-fim');
+  if (!elIni || !elFim) return;
+  const hoje = new Date();
+  if (tipo === 'semana') {
+    const s = getIntervaloSemana(0);
+    elIni.value = s.ini; elFim.value = s.fim;
+  } else if (tipo === 'semana_ant') {
+    const s = getIntervaloSemana(-1);
+    elIni.value = s.ini; elFim.value = s.fim;
+  } else if (tipo === '7d') {
+    const ini = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 6);
+    elIni.value = toIsoDate(ini); elFim.value = toIsoDate(hoje);
+  } else if (tipo === 'mes') {
+    const ini = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+    const fim = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
+    elIni.value = toIsoDate(ini); elFim.value = toIsoDate(fim);
+  }
+  onGastoFilterChange();
+}
+
+function limparFiltroGastoData() {
+  const elIni = document.getElementById('gasto-data-ini');
+  const elFim = document.getElementById('gasto-data-fim');
+  if (elIni) elIni.value = '';
+  if (elFim) elFim.value = '';
+  onGastoFilterChange();
+}
+
+function onGastoFilterChange() {
+  const elIni = document.getElementById('gasto-data-ini');
+  const elFim = document.getElementById('gasto-data-fim');
+  if (elIni && elFim && elIni.value && elFim.value && elFim.value < elIni.value) {
+    const tmp = elIni.value; elIni.value = elFim.value; elFim.value = tmp;
+  }
+  gastoRenderLimit = PAGE_SIZE;
+  renderGastos();
+}
+
+function abrirPeriodoGastoNoRelatorio() {
+  const r = getGastoRange();
+  if (!r.ativo) return;
+  switchTab('relatorios');
+  if (relModo !== 'mes') setRelModo('mes');
+  document.getElementById('rel-dia-ini').value = r.ini;
+  document.getElementById('rel-dia-fim').value = r.isSingle ? '' : r.fim;
+  onRelDiaChange();
+}
+
 function resetGastoForm() {
   document.getElementById('gasto-form').reset(); document.getElementById('gasto-edit-id').value = '';
   document.getElementById('gasto-data').value = todayIso(); document.getElementById('gasto-categoria').value = 'Gasolina / Combustível';
@@ -4327,16 +4399,109 @@ function deleteGasto(id) {
 }
 function onGastoSearchInput() { gastoRenderLimit = PAGE_SIZE; renderGastos(); }
 function mostrarMaisGastos() { gastoRenderLimit += PAGE_SIZE; renderGastos(); }
+
+function getGastosFiltradosAtual() {
+  const q = normText(document.getElementById('gasto-search').value);
+  const cat = document.getElementById('gasto-filter-cat').value;
+  const r = getGastoRange();
+  return gastos.filter(g =>
+    (!r.ativo || (g.data && g.data >= r.ini && g.data <= r.fim)) &&
+    (!cat || g.categoria === cat) &&
+    (!q || normText([g.categoria, g.descricao, formatDateBr(g.data)].join(' ')).includes(q))
+  );
+}
+
 function renderGastos() {
-  const tbody = document.getElementById('gastos-tbody'), moreBox = document.getElementById('gastos-load-more'), hoje = todayIso(), mesAtual = hoje.slice(0, 7);
-  const gastosHoje = gastos.filter(g => g.data === hoje), gastosMes = gastos.filter(g => (g.data || '').startsWith(mesAtual));
-  document.getElementById('gasto-kpi-hoje').textContent = formatMoney(gastosHoje.reduce((s, g) => s + (Number(g.valor)||0), 0));
+  const tbody = document.getElementById('gastos-tbody'), moreBox = document.getElementById('gastos-load-more');
+  const hoje = todayIso(), mesAtual = hoje.slice(0, 7), sem = getIntervaloSemana(0);
+
+  const gastosHoje = gastos.filter(g => g.data === hoje);
+  const gastosSem = gastos.filter(g => g.data && g.data >= sem.ini && g.data <= sem.fim);
+  const gastosMes = gastos.filter(g => (g.data || '').startsWith(mesAtual));
+  const osSem = ordens.filter(o => o.data && o.data >= sem.ini && o.data <= sem.fim);
+
+  const totalHoje = gastosHoje.reduce((s, g) => s + (Number(g.valor) || 0), 0);
+  const totalSem = gastosSem.reduce((s, g) => s + (Number(g.valor) || 0), 0);
+  const totalMes = gastosMes.reduce((s, g) => s + (Number(g.valor) || 0), 0);
+  const fatSem = osSem.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  const lucroSem = fatSem - totalSem;
+
+  document.getElementById('gasto-kpi-hoje').textContent = formatMoney(totalHoje);
   document.getElementById('gasto-kpi-hoje-sub').textContent = `${gastosHoje.length} lançamento(s)`;
-  document.getElementById('gasto-kpi-mes').textContent = formatMoney(gastosMes.reduce((s, g) => s + (Number(g.valor)||0), 0));
+  const elSem = document.getElementById('gasto-kpi-semana');
+  if (elSem) {
+    elSem.textContent = formatMoney(totalSem);
+    document.getElementById('gasto-kpi-semana-sub').textContent = `${gastosSem.length} gasto(s) • ${formatDateBr(sem.ini).slice(0, 5)} a ${formatDateBr(sem.fim).slice(0, 5)}`;
+  }
+  document.getElementById('gasto-kpi-mes').textContent = formatMoney(totalMes);
   document.getElementById('gasto-kpi-mes-sub').textContent = `${gastosMes.length} lançamento(s) no mês`;
-  const q = normText(document.getElementById('gasto-search').value), cat = document.getElementById('gasto-filter-cat').value;
-  const filtrados = gastos.filter(g => (!cat || g.categoria === cat) && (!q || normText([g.categoria, g.descricao, formatDateBr(g.data)].join(' ')).includes(q)));
-  document.getElementById('gasto-count-label').textContent = `${gastos.length} gasto(s) registrado(s)`;
+
+  const elLucroSem = document.getElementById('gasto-kpi-lucro-sem');
+  const elLucroCard = document.getElementById('gasto-kpi-lucro-card');
+  if (elLucroSem && elLucroCard) {
+    elLucroSem.textContent = formatMoney(lucroSem);
+    elLucroSem.style.color = lucroSem < 0 ? 'var(--danger)' : 'var(--success)';
+    elLucroCard.className = `kpi-card ${lucroSem < 0 ? 'red' : 'green'}`;
+    document.getElementById('gasto-kpi-lucro-sem-sub').textContent = `Fat: ${formatMoney(fatSem)} (${osSem.length} OS)`;
+  }
+
+  const r = getGastoRange();
+  const btnLimparData = document.getElementById('gasto-data-limpar');
+  if (btnLimparData) btnLimparData.style.display = r.ativo ? 'inline-flex' : 'none';
+
+  const viagemBox = document.getElementById('gasto-viagem-resumo');
+  if (viagemBox) {
+    if (r.ativo) {
+      const gastosPer = gastos.filter(g => g.data && g.data >= r.ini && g.data <= r.fim);
+      const osPer = ordens.filter(o => o.data && o.data >= r.ini && o.data <= r.fim);
+      const totGasPer = gastosPer.reduce((s, g) => s + (Number(g.valor) || 0), 0);
+      const totFatPer = osPer.reduce((s, o) => s + (Number(o.total) || 0), 0);
+      const lucroPer = totFatPer - totGasPer;
+      const margem = totFatPer > 0 ? Math.round((lucroPer / totFatPer) * 100) : (totGasPer > 0 ? -100 : 0);
+
+      let clsStatus = 'lucro-ok', veredito = '✅ Valeu a pena!';
+      if (lucroPer < 0) { clsStatus = 'lucro-bad'; veredito = '🔴 No prejuízo'; }
+      else if (totFatPer === 0 && totGasPer === 0) { clsStatus = ''; veredito = 'Sem movimentação'; }
+      else if (margem < 35) { clsStatus = 'lucro-warn'; veredito = '⚠️ Margem apertada'; }
+
+      const porCat = {};
+      gastosPer.forEach(g => {
+        const c = g.categoria || 'Outros Gastos';
+        porCat[c] = (porCat[c] || 0) + (Number(g.valor) || 0);
+      });
+      const chipsCat = Object.entries(porCat).sort((a, b) => b[1] - a[1])
+        .map(([catNome, val]) => `<span class="gasto-cat-chip">${escapeHtml(catNome)}: <strong>${formatMoney(val)}</strong></span>`).join('');
+
+      const periodoLbl = r.isSingle ? formatDateBr(r.ini) : `${formatDateBr(r.ini)} a ${formatDateBr(r.fim)}`;
+      viagemBox.className = `gasto-viagem-resumo open ${clsStatus}`;
+      viagemBox.innerHTML = `
+        <div class="gasto-viagem-head">
+          <div>
+            <strong>🧳 Resumo da Viagem / Período (${periodoLbl})</strong>
+            <span class="badge ${lucroPer < 0 ? 'badge-cancelado' : (margem < 35 && totFatPer > 0 ? 'badge-sem-nf' : 'badge-concluida')}" style="margin-left:6px;">${veredito}${totFatPer > 0 ? ` (${margem}% margem)` : ''}</span>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="abrirPeriodoGastoNoRelatorio()">📈 Ver OS &amp; Gráficos</button>
+        </div>
+        <div class="gasto-viagem-nums">
+          <span>Faturamento: <strong>${formatMoney(totFatPer)}</strong> (${osPer.length} OS)</span>
+          <span>Gastos Totais: <strong style="color:var(--danger);">${formatMoney(totGasPer)}</strong> (${gastosPer.length} lanç.)</span>
+          <span>Lucro Líquido: <strong style="font-size:14px; color:${lucroPer < 0 ? 'var(--danger)' : 'var(--success)'};">${formatMoney(lucroPer)}</strong></span>
+        </div>
+        ${chipsCat ? `<div class="gasto-cat-chips">${chipsCat}</div>` : ''}
+      `;
+    } else {
+      viagemBox.className = 'gasto-viagem-resumo';
+      viagemBox.innerHTML = '';
+    }
+  }
+
+  const filtrados = getGastosFiltradosAtual();
+  const totalFiltrado = filtrados.reduce((s, g) => s + (Number(g.valor) || 0), 0);
+  const temFiltro = r.ativo || document.getElementById('gasto-search').value.trim() !== '' || document.getElementById('gasto-filter-cat').value !== '';
+  document.getElementById('gasto-count-label').textContent = temFiltro
+    ? `${filtrados.length} gasto(s) no filtro (${formatMoney(totalFiltrado)}) • ${gastos.length} no total`
+    : `${gastos.length} gasto(s) registrado(s)`;
+
   if (!filtrados.length) { tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Nenhum gasto encontrado.</td></tr>`; moreBox.style.display = 'none'; return; }
   tbody.innerHTML = filtrados.slice(0, gastoRenderLimit).map(g => `<tr>
     <td>${formatDateBr(g.data)}</td><td><span class="badge badge-gasto">${escapeHtml(g.categoria)}</span></td>
@@ -4348,10 +4513,12 @@ function renderGastos() {
     moreBox.innerHTML = `<button type="button" class="btn btn-outline btn-sm" onclick="mostrarMaisGastos()">Mostrar mais (${filtrados.length - gastoRenderLimit} restantes)</button>`;
   } else moreBox.style.display = 'none';
 }
+
 function exportarGastosExcel() {
-  if (!checkXlsxLoaded() || !gastos.length) return;
-  const ws = XLSX.utils.json_to_sheet(gastos.map(g => ({ 'Data':formatDateBr(g.data), 'Categoria':g.categoria, 'Descrição':g.descricao||'', 'Valor (R$)':Number(g.valor)||0 })));
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Gastos'); XLSX.writeFile(wb, `gastos_${todayIso()}.xlsx`); showToast('Gastos exportados!');
+  const lista = getGastosFiltradosAtual();
+  if (!checkXlsxLoaded() || !lista.length) return;
+  const ws = XLSX.utils.json_to_sheet(lista.map(g => ({ 'Data':formatDateBr(g.data), 'Categoria':g.categoria, 'Descrição':g.descricao||'', 'Valor (R$)':Number(g.valor)||0 })));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Gastos'); XLSX.writeFile(wb, `gastos_${todayIso()}.xlsx`); showToast(`${lista.length} gasto(s) exportado(s)!`);
 }
 
 // ================= RELATÓRIOS =================

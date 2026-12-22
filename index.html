@@ -395,6 +395,7 @@
     </section>
 
     <!-- ================= ABA GASTOS / DESPESAS ================= -->
+    <!-- ================= ABA GASTOS / DESPESAS ================= -->
     <section id="tab-gastos" class="tab-section">
       <div class="kpi-grid">
         <div class="kpi-card red">
@@ -403,9 +404,19 @@
           <div class="kpi-sub" id="gasto-kpi-hoje-sub">0 lançamento(s)</div>
         </div>
         <div class="kpi-card orange">
+          <div class="kpi-label">Esta Semana (Seg–Dom)</div>
+          <div class="kpi-value" id="gasto-kpi-semana">R$ 0,00</div>
+          <div class="kpi-sub" id="gasto-kpi-semana-sub">0 lançamento(s)</div>
+        </div>
+        <div class="kpi-card red">
           <div class="kpi-label">Total Gasto no Mês</div>
           <div class="kpi-value" id="gasto-kpi-mes">R$ 0,00</div>
           <div class="kpi-sub" id="gasto-kpi-mes-sub">0 lançamento(s)</div>
+        </div>
+        <div class="kpi-card green" id="gasto-kpi-lucro-card">
+          <div class="kpi-label">Lucro desta Semana</div>
+          <div class="kpi-value" id="gasto-kpi-lucro-sem">R$ 0,00</div>
+          <div class="kpi-sub" id="gasto-kpi-lucro-sem-sub">Faturamento − Gastos</div>
         </div>
       </div>
 
@@ -440,9 +451,26 @@
 
       <div class="card">
         <div class="card-header">
-          <div><h2 class="card-title">Histórico de Gastos</h2><span class="card-subtitle" id="gasto-count-label">0 gastos registrados</span></div>
+          <div><h2 class="card-title">Controle por Viagem / Semana &amp; Histórico</h2><span class="card-subtitle" id="gasto-count-label">0 gastos registrados</span></div>
           <button type="button" class="btn btn-outline btn-sm" onclick="exportarGastosExcel()">📊 Exportar Gastos Excel</button>
         </div>
+
+        <div class="gasto-periodo-bar">
+          <div class="gasto-periodo-datas">
+            <div><span>Viagem / Período De</span><input type="date" id="gasto-data-ini" onchange="onGastoFilterChange()" /></div>
+            <div><span>Até (opcional)</span><input type="date" id="gasto-data-fim" onchange="onGastoFilterChange()" /></div>
+          </div>
+          <div class="btn-group">
+            <button type="button" class="btn btn-outline btn-sm" onclick="selecionarGastoPeriodoRapido('semana')">Esta semana</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="selecionarGastoPeriodoRapido('semana_ant')">Semana passada</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="selecionarGastoPeriodoRapido('7d')">Últimos 7d</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="selecionarGastoPeriodoRapido('mes')">Este mês</button>
+            <button type="button" id="gasto-data-limpar" class="btn btn-outline btn-sm" style="display:none;" onclick="limparFiltroGastoData()">✕ Limpar datas</button>
+          </div>
+        </div>
+
+        <div id="gasto-viagem-resumo" class="gasto-viagem-resumo"></div>
+
         <div class="toolbar">
           <input type="text" id="gasto-search" class="search-box" placeholder="Buscar por descrição, categoria ou data..." oninput="onGastoSearchInput()" />
           <select id="gasto-filter-cat" style="width:auto; min-width:220px;" onchange="onGastoSearchInput()">
