@@ -641,3 +641,17 @@ body.dark input[type="time"] {
 .ag-item.dragging { opacity: 0.42; outline: 2px dashed var(--primary); }
 .ag-item.drag-over-top { border-top: 4px solid var(--success) !important; }
 .ag-item.drag-over-bottom { border-bottom: 4px solid var(--success) !important; }
+/* ================= MELHORIAS TABELA & FILTROS DE CLIENTES ================= */
+.cli-toolbar-filtros { justify-content: flex-start; align-items: center; }
+.cli-chip-60d {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  padding: 5px 9px; font-size: 12px; user-select: none; margin: 0;
+}
+.cli-chip-60d.active {
+  background: var(--warn-bg); color: var(--warning); border-color: var(--warning);
+}
+.cli-table td.cli-col-nowrap { white-space: nowrap; }
+.cli-table td.cli-col-insta .ig-group {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px; margin-top: 0;
+}
+.cli-table td.cli-col-uf { text-align: center; font-weight: 700; white-space: nowrap; }

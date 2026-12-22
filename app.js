@@ -601,21 +601,110 @@ function calcularResumoClientes() {
   });
   return { mapId, mapCpf, mapTel, mapNome };
 }
+function onCliUfFilterChange() {
+  const selCid = document.getElementById('cli-filter-cidade');
+  if (selCid) selCid.value = '';
+  cliRenderLimit = PAGE_SIZE;
+  renderClientes();
+}
+
+function atualizarFiltrosUfCidadeClientes() {
+  const selUf = document.getElementById('cli-filter-uf');
+  const selCid = document.getElementById('cli-filter-cidade');
+  if (!selUf || !selCid) return;
+
+  const ufAtual = selUf.value;
+  const cidAtual = selCid.value;
+
+  const ufsSet = new Set();
+  clientes.forEach(c => {
+    const uf = String(c.estado || '').trim().toUpperCase();
+    if (uf) ufsSet.add(uf);
+  });
+  const ufsOrdenadas = Array.from(ufsSet).sort((a, b) => a.localeCompare(b));
+  selUf.innerHTML = `<option value="">Todas UFs</option>` +
+    ufsOrdenadas.map(uf => `<option value="${escapeHtml(uf)}">${escapeHtml(uf)}</option>`).join('');
+  selUf.value = ufsSet.has(ufAtual) ? ufAtual : '';
+
+  const ufFiltro = selUf.value;
+  const cidsMap = new Map();
+  clientes.forEach(c => {
+    if (ufFiltro && String(c.estado || '').trim().toUpperCase() !== ufFiltro) return;
+    const cidRaw = String(c.cidade || '').trim();
+    if (!cidRaw) return;
+    const key = normText(cidRaw);
+    if (!cidsMap.has(key)) cidsMap.set(key, titleCaseBr(cidRaw));
+  });
+  const cidsOrdenadas = Array.from(cidsMap.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  selCid.innerHTML = `<option value="">Todas Cidades</option>` +
+    cidsOrdenadas.map(([k, lbl]) => `<option value="${escapeHtml(k)}">${escapeHtml(lbl)}</option>`).join('');
+  selCid.value = cidsMap.has(cidAtual) ? cidAtual : '';
+}
+
 function renderClientes() {
-  const tbody = document.getElementById('clientes-tbody'), q = document.getElementById('cli-search').value, moreBox = document.getElementById('cli-load-more');
+  atualizarFiltrosUfCidadeClientes();
+  const tbody = document.getElementById('clientes-tbody'), moreBox = document.getElementById('cli-load-more');
+  const q = document.getElementById('cli-search').value;
+  const ufFiltro = document.getElementById('cli-filter-uf')?.value || '';
+  const cidFiltro = document.getElementById('cli-filter-cidade')?.value || '';
+  const only60d = document.getElementById('cli-filter-60d')?.checked || false;
+
+  const chipWrap = document.getElementById('cli-chip-60d-wrap');
+  if (chipWrap) chipWrap.classList.toggle('active', only60d);
+
   const search = normText(q), searchDigits = onlyDigits(q), searchTelKey = normalizarTelefoneChave(q);
+  const { mapId, mapCpf, mapTel, mapNome } = calcularResumoClientes();
+
+  const getResumo = (c) =>
+    mapId[c.id] ||
+    mapCpf[normalizarCpfCnpjChave(c.cpfCnpj)] ||
+    mapTel[normalizarTelefoneChave(c.telefone)] ||
+    mapNome[normText(c.nome)] ||
+    null;
+
+  let total60d = 0;
+  clientes.forEach(c => {
+    const st = getResumo(c);
+    if (st) {
+      const dias = diasDesde(st.ultima);
+      if (dias !== null && dias >= 60) total60d++;
+    }
+  });
+  const lbl60 = document.getElementById('cli-filter-60d-lbl');
+  if (lbl60) lbl60.textContent = `⏰ +60d sem retorno (${total60d})`;
+
   const filtrados = clientes.filter(c => {
+    if (ufFiltro && String(c.estado || '').trim().toUpperCase() !== ufFiltro) return false;
+    if (cidFiltro && normText(c.cidade || '') !== cidFiltro) return false;
+    if (only60d) {
+      const st = getResumo(c);
+      const dias = st ? diasDesde(st.ultima) : null;
+      if (dias === null || dias < 60) return false;
+    }
     if (!search && !searchDigits) return true;
-    const t = normText([c.nome, c.cpfCnpj, c.telefone, c.instagram, c.endereco, c.cidade, c.estado].join(' '));
+    const t = normText([c.nome, c.cpfCnpj, c.telefone, c.instagram, c.instagramPessoal, c.endereco, c.cidade, c.estado].join(' '));
     return (search && t.includes(search)) ||
       (searchDigits.length >= 3 && (onlyDigits(c.cpfCnpj).includes(searchDigits) || onlyDigits(c.telefone).includes(searchDigits))) ||
       (searchTelKey && normalizarTelefoneChave(c.telefone) === searchTelKey);
   });
-  document.getElementById('cli-count-label').textContent = `${clientes.length} cliente(s) cadastrado(s)${filtrados.length !== clientes.length ? ` • ${filtrados.length} encontrado(s)` : ''} — toque no nome ou em 👤 para ver a ficha`;
-  if (!filtrados.length) { tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Nenhum cliente encontrado.</td></tr>`; moreBox.style.display = 'none'; return; }
-  const { mapId, mapCpf, mapTel, mapNome } = calcularResumoClientes();
+
+  if (only60d) {
+    filtrados.sort((a, b) => {
+      const dA = diasDesde(getResumo(a)?.ultima) ?? 0;
+      const dB = diasDesde(getResumo(b)?.ultima) ?? 0;
+      return dB - dA || (getResumo(b)?.total || 0) - (getResumo(a)?.total || 0);
+    });
+  }
+
+  document.getElementById('cli-count-label').textContent = `${clientes.length} cliente(s) cadastrado(s)${filtrados.length !== clientes.length ? ` • ${filtrados.length} encontrado(s)` : ''}${only60d ? ' (mais tempo sem retorno primeiro)' : ''} — toque no nome ou em 👤 para ver a ficha`;
+  if (!filtrados.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">Nenhum cliente encontrado com esse filtro.</td></tr>`;
+    moreBox.style.display = 'none';
+    return;
+  }
+
   tbody.innerHTML = filtrados.slice(0, cliRenderLimit).map(c => {
-    const st = mapId[c.id] || mapCpf[normalizarCpfCnpjChave(c.cpfCnpj)] || mapTel[normalizarTelefoneChave(c.telefone)] || mapNome[normText(c.nome)];
+    const st = getResumo(c);
     const ocAbertas = (Array.isArray(c.ocorrencias) ? c.ocorrencias : []).filter(oc => oc.status === 'Em aberto').length;
     const ocBadge = ocAbertas ? ` <span class="badge badge-cancelado" title="Reclamação/Ocorrência em aberto">⚠️ ${ocAbertas} ocorr.</span>` : '';
     let histHtml = '';
@@ -623,13 +712,19 @@ function renderClientes() {
       const dias = diasDesde(st.ultima), alerta = (dias !== null && dias >= 60) ? ` <span class="badge badge-sem-nf">⏰ ${dias}d sem retorno</span>` : '';
       histHtml = `<div style="font-size:0.78rem; color:var(--muted); margin-top:2px;">${st.qtd} OS • Total: <strong>${formatMoney(st.total)}</strong> • Última: ${formatDateBr(st.ultima)}${alerta}</div>`;
     }
-    const igHtml = renderInstagramBadge(c.instagram, c.instagramPessoal);
-    const cidUf = [c.cidade, c.estado].filter(Boolean).join(' - ') || '—';
+    const igHtml = renderInstagramBadge(c.instagram, c.instagramPessoal) || '<span style="color:#94a3b8">—</span>';
     const hasTel = onlyDigits(c.telefone).length >= 10;
     const nomeTxt = c.nome ? escapeHtml(c.nome) : '<span style="color:#94a3b8">(Sem nome)</span>';
+    const cidadeTxt = c.cidade ? escapeHtml(c.cidade) : '—';
+    const ufTxt = c.estado ? escapeHtml(String(c.estado).trim().toUpperCase()) : '—';
     return `<tr>
-      <td><strong class="cli-name-link" onclick="abrirFichaCliente('${c.id}')" title="Abrir Ficha, Gráficos e Reclamações">${nomeTxt}</strong>${ocBadge}${igHtml}${histHtml}</td>
-      <td>${escapeHtml(c.cpfCnpj)||'—'}</td><td>${escapeHtml(c.telefone)||'—'}</td><td>${escapeHtml(c.endereco)||'—'}</td><td>${escapeHtml(cidUf)}</td>
+      <td><strong class="cli-name-link" onclick="abrirFichaCliente('${c.id}')" title="Abrir Ficha, Gráficos e Reclamações">${nomeTxt}</strong>${ocBadge}${histHtml}</td>
+      <td class="cli-col-insta">${igHtml}</td>
+      <td class="cli-col-nowrap">${escapeHtml(c.cpfCnpj) || '—'}</td>
+      <td class="cli-col-nowrap">${escapeHtml(c.telefone) || '—'}</td>
+      <td>${escapeHtml(c.endereco) || '—'}</td>
+      <td class="cli-col-nowrap">${cidadeTxt}</td>
+      <td class="cli-col-uf">${ufTxt}</td>
       <td style="text-align:right; white-space:nowrap;">
         <button class="btn btn-primary btn-sm" onclick="abrirFichaCliente('${c.id}')" title="Ficha do Cliente, Gráficos e Reclamações">👤</button>
         ${hasTel ? `<button class="btn btn-success btn-sm" onclick="abrirWhatsAppCliente('${c.id}')" title="Chamar no WhatsApp">💬</button>` : ''}
@@ -638,6 +733,7 @@ function renderClientes() {
       </td>
     </tr>`;
   }).join('');
+
   if (filtrados.length > cliRenderLimit) {
     moreBox.style.display = 'block';
     moreBox.innerHTML = `<button type="button" class="btn btn-outline btn-sm" onclick="mostrarMaisClientes()">Mostrar mais (${filtrados.length - cliRenderLimit} restantes)</button>`;

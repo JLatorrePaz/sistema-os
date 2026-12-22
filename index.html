@@ -546,8 +546,36 @@
             <button type="button" class="btn btn-success btn-sm" onclick="exportarClientesExcel()">📤 Exportar Excel</button>
           </div>
         </div>
-        <div class="toolbar"><input type="text" id="cli-search" class="search-box" placeholder="Pesquisar cliente por nome, CPF/CNPJ, telefone, @insta, cidade..." oninput="onCliSearchInput()" /></div>
-        <div class="table-wrapper"><table><thead><tr><th>Nome / Insta / Histórico</th><th>CPF/CNPJ</th><th>Telefone</th><th>Endereço</th><th>Cidade / UF</th><th style="text-align:right;">Ações</th></tr></thead><tbody id="clientes-tbody"></tbody></table></div>
+        <div class="toolbar cli-toolbar-filtros">
+          <input type="text" id="cli-search" class="search-box" placeholder="Pesquisar cliente por nome, CPF/CNPJ, telefone, @insta, cidade..." oninput="onCliSearchInput()" />
+          <select id="cli-filter-uf" style="width:auto; min-width:110px;" onchange="onCliUfFilterChange()">
+            <option value="">Todas UFs</option>
+          </select>
+          <select id="cli-filter-cidade" style="width:auto; min-width:165px;" onchange="onCliSearchInput()">
+            <option value="">Todas Cidades</option>
+          </select>
+          <label class="espera-chip cli-chip-60d" id="cli-chip-60d-wrap" title="Mostrar somente clientes com última OS ou atendimento há 60 dias ou mais">
+            <input type="checkbox" id="cli-filter-60d" onchange="onCliSearchInput()" />
+            <span id="cli-filter-60d-lbl">⏰ +60d sem retorno</span>
+          </label>
+        </div>
+        <div class="table-wrapper">
+          <table class="cli-table">
+            <thead>
+              <tr>
+                <th>Nome / Histórico</th>
+                <th>Instagram</th>
+                <th>CPF/CNPJ</th>
+                <th>Telefone</th>
+                <th>Endereço</th>
+                <th>Cidade</th>
+                <th style="text-align:center;">UF</th>
+                <th style="text-align:right;">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="clientes-tbody"></tbody>
+          </table>
+        </div>
         <div id="cli-load-more" class="load-more-wrap" style="display:none;"></div>
       </div>
     </section>
