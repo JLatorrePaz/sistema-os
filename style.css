@@ -661,3 +661,26 @@ body.dark input[type="time"] {
 .os-doc-copy:hover { text-decoration: underline; }
 tbody tr:hover .os-doc-copy { color: var(--row-hover-text) !important; }
 .bulk-row-warn { background: var(--warn-bg) !important; }
+/* ================= LANÇAR EXTRATO PDF (IA) ================= */
+#extrato-pdf-modal {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 1020;
+  padding: 0.75rem; overflow-y: auto; align-items: center; justify-content: center;
+}
+#extrato-pdf-modal.open { display: flex !important; }
+.ext-box {
+  background: var(--win-bg); width: 100%; max-width: 920px; padding: 10px;
+  border-top: 2px solid var(--hi); border-left: 2px solid var(--hi);
+  border-right: 2px solid var(--lo); border-bottom: 2px solid var(--lo);
+  box-shadow: inset 1px 1px 0 var(--hi-in), inset -1px -1px 0 var(--lo-in), 5px 5px 0 rgba(0,0,0,0.45);
+  display: flex; flex-direction: column; max-height: 92vh; overflow-y: auto;
+}
+.ext-box > .card-header {
+  background: linear-gradient(90deg, var(--title-bg) 0%, var(--title-bg-2) 100%);
+  color: var(--title-text); padding: 5px 8px; margin: -8px -8px 10px; border-bottom: none; box-shadow: none;
+}
+.ext-box > .card-header .card-title,
+.ext-box > .card-header .card-subtitle { color: var(--title-text); }
+.ext-row-dup { background: var(--desp-bg) !important; opacity: 0.78; }
+.ext-row-warn { background: var(--warn-bg) !important; }
+.ext-qtd-inp { width: 58px !important; text-align: center; padding: 3px 4px !important; font-family: var(--font-num); }
+.ext-srv-sel { min-width: 145px; padding: 3px 5px !important; }

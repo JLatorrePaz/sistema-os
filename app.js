@@ -6555,6 +6555,475 @@ async function handleConfirmarNfModal(e) {
     btn.disabled = false; btn.textContent = '✅ Confirmar e Salvar NF';
   }
 }
+// ================= LANÇAR EXTRATO PDF (IA) =================
+let extratoPdfBase64 = '', extratoPdfNome = '', extratoIaItens = [];
+const EXTRATO_DOCS_INTERNOS = new Set(['56384271000142', '00489809006', '56539533004', '03926655062']);
+
+function abrirModalExtratoPdf() {
+  extratoPdfBase64 = ''; extratoPdfNome = ''; extratoIaItens = [];
+  const inp = document.getElementById('ext-pdf-file');
+  if (inp) inp.value = '';
+  document.getElementById('ext-texto').value = '';
+  document.getElementById('ext-file-info').textContent = 'Selecione o extrato mensal em PDF.';
+  document.getElementById('ext-file-info').style.color = 'var(--muted)';
+  document.getElementById('ext-etapa-input').style.display = 'flex';
+  document.getElementById('ext-etapa-revisao').style.display = 'none';
+  document.getElementById('extrato-pdf-modal').classList.add('open');
+}
+
+function fecharModalExtratoPdf() {
+  document.getElementById('extrato-pdf-modal').classList.remove('open');
+  extratoPdfBase64 = ''; extratoPdfNome = '';
+}
+
+function voltarInputExtratoPdf() {
+  document.getElementById('ext-etapa-revisao').style.display = 'none';
+  document.getElementById('ext-etapa-input').style.display = 'flex';
+}
+
+async function onExtratoPdfFileChange(event) {
+  const file = event.target.files?.[0];
+  const info = document.getElementById('ext-file-info');
+  extratoPdfBase64 = ''; extratoPdfNome = '';
+  if (!file) {
+    info.textContent = 'Selecione o extrato mensal em PDF.';
+    info.style.color = 'var(--muted)';
+    return;
+  }
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+  if (!isPdf) {
+    event.target.value = '';
+    info.textContent = '❌ Envie um arquivo .pdf válido.';
+    info.style.color = 'var(--danger)';
+    return;
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    event.target.value = '';
+    info.textContent = '❌ Arquivo muito grande (máx. 15 MB).';
+    info.style.color = 'var(--danger)';
+    return;
+  }
+  try {
+    info.textContent = '⏳ Carregando PDF...';
+    info.style.color = 'var(--muted)';
+    const dataUrl = await lerArquivoComoDataUrl(file);
+    extratoPdfBase64 = String(dataUrl || '').split(',')[1] || '';
+    extratoPdfNome = file.name || 'extrato.pdf';
+    info.textContent = `✅ PDF pronto: ${extratoPdfNome} (${formatarTamanhoArquivo(file.size)}).`;
+    info.style.color = 'var(--success)';
+  } catch {
+    event.target.value = '';
+    info.textContent = '❌ Erro ao ler o PDF.';
+    info.style.color = 'var(--danger)';
+  }
+}
+
+async function chamarApiGeminiComPdf(apiKey, promptTexto, pdfBase64 = '') {
+  const parts = [{ text: promptTexto }];
+  if (pdfBase64) {
+    parts.push({ inlineData: { mimeType: 'application/pdf', data: pdfBase64 } });
+  }
+  const body = JSON.stringify({
+    contents: [{ role: 'user', parts }],
+    generationConfig: { temperature: 0.2, thinkingConfig: { thinkingLevel: 'HIGH' } }
+  });
+  let ultimoErro = 'Não foi possível conectar ao Gemini.';
+  for (const model of GEMINI_CADEIA_MODELOS) {
+    try {
+      const res = await fetchComTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body },
+        65000
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const texto = data?.candidates?.[0]?.content?.parts?.filter(p => !p.thought && p.text).map(p => p.text).join('').trim() ||
+          data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
+        if (texto) return { texto, modelo: model };
+        ultimoErro = 'Resposta vazia recebida.'; continue;
+      }
+      const msgApi = data?.error?.message || `Erro ${res.status}`;
+      if ((res.status === 400 && /api key/i.test(msgApi)) || res.status === 401 || res.status === 403) {
+        throw new Error('Chave da API Gemini inválida ou sem permissão. Confira na aba Config.');
+      }
+      if (isRateLimitError(res.status, msgApi)) { ultimoErro = `Limite atingido no modelo ${model}.`; continue; }
+      ultimoErro = msgApi;
+    } catch (err) {
+      if (err.message && (err.message.includes('Chave da API') || err.message.includes('API key'))) throw err;
+      ultimoErro = err.message || ultimoErro;
+    }
+  }
+  throw new Error(ultimoErro);
+}
+
+function diferencaDiasIso(isoA, isoB) {
+  if (!isoA || !isoB) return 9999;
+  const [y1, m1, d1] = isoA.split('-').map(Number);
+  const [y2, m2, d2] = isoB.split('-').map(Number);
+  if (!y1 || !y2) return 9999;
+  return Math.round((new Date(y1, m1 - 1, d1) - new Date(y2, m2 - 1, d2)) / 86400000);
+}
+
+function verificarDuplicataOsExtrato(dataIso, valor, nome, cpfDig, cnpjDig, cliMatch) {
+  const nomeN = normText(nome);
+  const tokensNome = extrairTokensSignificativos(nome);
+  const cCpfDig = cliMatch ? normalizarCpfCnpjChave(getClienteCpf(cliMatch)) : '';
+  const cCnpjDig = cliMatch ? normalizarCpfCnpjChave(getClienteCnpj(cliMatch)) : '';
+
+  let melhorExata = null;
+  let melhorOutraData = null;
+
+  ordens.forEach(o => {
+    if (Math.abs((Number(o.total) || 0) - valor) > 0.05) return;
+
+    const oCpf = normalizarCpfCnpjChave(getClienteCpf(o.cliente));
+    const oCnpj = normalizarCpfCnpjChave(getClienteCnpj(o.cliente));
+    const oNomeN = normText(o.cliente?.nome);
+
+    let mesmoCliente = false;
+    if (cliMatch && o.clienteId && o.clienteId === cliMatch.id) mesmoCliente = true;
+    else if (cnpjDig && (oCnpj === cnpjDig || oCpf === cnpjDig)) mesmoCliente = true;
+    else if (cpfDig && (oCpf === cpfDig || oCnpj === cpfDig)) mesmoCliente = true;
+    else if (cCnpjDig && (oCnpj === cCnpjDig || oCpf === cCnpjDig)) mesmoCliente = true;
+    else if (cCpfDig && (oCpf === cCpfDig || oCnpj === cCpfDig)) mesmoCliente = true;
+    else if (nomeN.length >= 4 && oNomeN === nomeN) mesmoCliente = true;
+    else if (tokensNome.length >= 2) {
+      const oTokens = extrairTokensSignificativos(o.cliente?.nome);
+      let hits = 0;
+      tokensNome.forEach(w1 => {
+        if (oTokens.some(w2 => w1 === w2 || (w1.length >= 4 && w2.startsWith(w1)) || (w2.length >= 4 && w1.startsWith(w2)))) hits++;
+      });
+      if (hits >= 2) mesmoCliente = true;
+    }
+
+    if (!mesmoCliente) return;
+
+    const diff = Math.abs(diferencaDiasIso(o.data, dataIso));
+    if (diff <= 5) {
+      if (!melhorExata || diff < melhorExata.diff) melhorExata = { os: o, diff };
+    } else if (diff <= 65) {
+      if (!melhorOutraData || diff < melhorOutraData.diff) melhorOutraData = { os: o, diff };
+    }
+  });
+
+  if (melhorExata) {
+    return { status: 'exata', os: melhorExata.os, msg: `⛔ Já lançada: ${melhorExata.os.numero} (${formatDateBr(melhorExata.os.data)})` };
+  }
+  if (melhorOutraData) {
+    return { status: 'outra_data', os: melhorOutraData.os, msg: `⚠️ OS igual em outra data: ${melhorOutraData.os.numero} (${formatDateBr(melhorOutraData.os.data)})` };
+  }
+  return { status: 'nova', os: null, msg: '✅ Nova (não lançada)' };
+}
+
+async function analisarExtratoPdfIa() {
+  const key = (empresa.geminiKey || '').trim();
+  if (!key) { showToast('Configure sua chave Gemini na aba Config para usar a IA.', 'warn'); return; }
+  if (!navigator.onLine) { showToast('Sem internet para ler o extrato com a IA.', 'error'); return; }
+
+  const textoColado = document.getElementById('ext-texto').value.trim();
+  if (!extratoPdfBase64 && !textoColado) {
+    showToast('Selecione o arquivo PDF do extrato (ou cole o texto abaixo).', 'warn');
+    return;
+  }
+
+  const ignorarSocios = document.getElementById('ext-ignorar-socios').checked;
+  const servicoPadrao = document.getElementById('ext-servico-padrao').value;
+  const btn = document.getElementById('ext-btn-analisar');
+  btn.disabled = true; btn.textContent = '✨ Lendo extrato com IA...';
+
+  const promptExt = `Extraia TODOS os recebimentos de clientes (RECEBIMENTO PIX) deste extrato bancário brasileiro para gerar Ordens de Serviço.
+REGRAS:
+1. Inclua APENAS entradas positivas de PIX de clientes ("RECEBIMENTO PIX", "PIX_CRED", "PIX_CRE").
+2. IGNORE completamente:
+   - Saídas/pagamentos/compras/tarifas/boletos/pedágios/faturas ("PAGAMENTO PIX", "PIX_DEB", "COMPRAS NACIONAIS", "DEB", "DEBITO", "TAR", "LIQUIDACAO").
+   - Depósitos em dinheiro ("DEP DINHEIRO", "SAQUE PAGUE").
+   - Transferências entre contas ("TRANSF ENTRE CONTAS") e devoluções ("DEVOLUCAO PIX", "AIRBNB").
+   ${ignorarSocios ? '- Transferências ou recebimentos de sócios/empresa própria: "AFIACAO POLIFIO" (CNPJ 56384271000142), "FERNANDA LUCELI" (CPF 00489809006), "ARI RENATO PAZ" (CPF 56539533004), "JOAO ANTONIO LATORRE" (CPF 03926655062).' : ''}
+3. Para cada recebimento:
+   - "data": formato "YYYY-MM-DD".
+   - "cpf": se o documento tiver 11 dígitos, coloque aqui (senão "").
+   - "cnpj": se o documento tiver 14 dígitos, coloque aqui (senão "").
+   - "nome": nome do pagador/empresa limpo (sem repetir o número do CNPJ na frente do nome e sem palavras como "RECEBIMENTO PIX" ou "PIX_CRED").
+   - "valor": número decimal (ex: 135.00).
+4. Retorne ESTRITAMENTE um array JSON puro (sem markdown):
+[{"data":"YYYY-MM-DD","nome":"","cpf":"","cnpj":"","valor":0}]
+${textoColado ? `\nTEXTO COMPLEMENTAR:\n${textoColado}` : ''}`;
+
+  try {
+    const resp = await chamarApiGeminiComPdf(key, promptExt, extratoPdfBase64);
+    const matchJson = resp.texto.replace(/^```json\s*/i, '').replace(/```$/i, '').trim().match(/\[[\s\S]*\]/);
+    if (!matchJson) throw new Error('A IA não encontrou recebimentos PIX válidos nesse extrato.');
+    const arr = JSON.parse(matchJson[0]);
+    if (!Array.isArray(arr) || !arr.length) throw new Error('Nenhum recebimento de cliente encontrado.');
+
+    extratoIaItens = [];
+    arr.forEach((it, idx) => {
+      const valor = parseFloat(it.valor);
+      if (isNaN(valor) || valor <= 0) return;
+
+      let cpfRaw = String(it.cpf || '').trim();
+      let cnpjRaw = String(it.cnpj || '').trim();
+      if (onlyDigits(cpfRaw).length === 14 && !cnpjRaw) { cnpjRaw = cpfRaw; cpfRaw = ''; }
+      if (onlyDigits(cnpjRaw).length === 11 && !cpfRaw) { cpfRaw = cnpjRaw; cnpjRaw = ''; }
+      if (onlyDigits(cpfRaw).length === 11) cpfRaw = formatarCpf(cpfRaw);
+      if (onlyDigits(cnpjRaw).length === 14) cnpjRaw = formatarCnpj(cnpjRaw);
+
+      const cpfDig = normalizarCpfCnpjChave(cpfRaw);
+      const cnpjDig = normalizarCpfCnpjChave(cnpjRaw);
+      const nomeStr = String(it.nome || '').trim().replace(/^[\d.\-\/]+\s+/, '').trim();
+      const nomeN = normText(nomeStr);
+
+      if (ignorarSocios) {
+        if (EXTRATO_DOCS_INTERNOS.has(cpfDig) || EXTRATO_DOCS_INTERNOS.has(cnpjDig)) return;
+        if (nomeN.includes('afiacao polifio') || nomeN.includes('fernanda luceli') || nomeN.includes('ari renato') || nomeN.includes('airbnb')) return;
+      }
+
+      const dataIso = (it.data && /^\d{4}-\d{2}-\d{2}$/.test(it.data)) ? it.data : todayIso();
+      let matchObj = encontrarClienteCorrespondenteDetalhado('', cpfRaw, '', true, cnpjRaw);
+      if (!matchObj && nomeStr.length >= 3) {
+        matchObj = encontrarClientePorNomeBulk(nomeStr, cpfDig, cnpjDig);
+      }
+
+      const cliMatch = matchObj?.cliente || null;
+      const dup = verificarDuplicataOsExtrato(dataIso, valor, nomeStr, cpfDig, cnpjDig, cliMatch);
+
+      let completaDoc = '';
+      if (cliMatch) {
+        const cCpfDig = normalizarCpfCnpjChave(getClienteCpf(cliMatch));
+        const cCnpjDig = normalizarCpfCnpjChave(getClienteCnpj(cliMatch));
+        if (cpfDig && !cCpfDig) completaDoc = `CPF ${cpfRaw}`;
+        else if (cnpjDig && !cCnpjDig) completaDoc = `CNPJ ${cnpjRaw}`;
+      }
+
+      extratoIaItens.push({
+        idx: uid() + idx,
+        data: dataIso,
+        nomePix: nomeStr || 'Cliente PIX',
+        cpfPix: cpfRaw,
+        cnpjPix: cnpjRaw,
+        valor,
+        servico: servicoPadrao,
+        qtd: 1,
+        cliMatch,
+        matchVia: matchObj?.motivo || '',
+        completaDoc,
+        dupStatus: dup.status,
+        dupMsg: dup.msg,
+        checked: dup.status === 'nova'
+      });
+    });
+
+    if (!extratoIaItens.length) {
+      throw new Error('Todos os itens do extrato eram saídas, sócios ou depósitos (nenhum PIX de cliente).');
+    }
+
+    renderTabelaExtratoPdf();
+    document.getElementById('ext-etapa-input').style.display = 'none';
+    document.getElementById('ext-etapa-revisao').style.display = 'flex';
+  } catch (err) {
+    showToast(err.message || 'Erro ao analisar o extrato.', 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = '✨ Analisar Extrato com IA';
+  }
+}
+
+function updateExtratoItemCampo(idx, campo, val) {
+  const it = extratoIaItens[idx];
+  if (!it) return;
+  if (campo === 'checked') it.checked = !!val;
+  else if (campo === 'servico') it.servico = val;
+  else if (campo === 'qtd') it.qtd = Math.max(1, parseFloat(val) || 1);
+  atualizarResumoExtratoPdf();
+}
+
+function toggleTodosExtratoPdf() {
+  const marcaveis = extratoIaItens.filter(x => x.dupStatus === 'nova');
+  const alvos = marcaveis.length ? marcaveis : extratoIaItens;
+  const todosMarcados = alvos.every(x => x.checked);
+  alvos.forEach(x => { x.checked = !todosMarcados; });
+  renderTabelaExtratoPdf();
+}
+
+function atualizarResumoExtratoPdf() {
+  const novas = extratoIaItens.filter(x => x.dupStatus === 'nova').length;
+  const dups = extratoIaItens.filter(x => x.dupStatus === 'exata').length;
+  const alertas = extratoIaItens.filter(x => x.dupStatus === 'outra_data').length;
+  const sel = extratoIaItens.filter(x => x.checked);
+  const totSel = sel.reduce((s, x) => s + x.valor, 0);
+
+  document.getElementById('ext-resumo-txt').textContent = `${sel.length} selecionada(s) (${formatMoney(totSel)}) de ${extratoIaItens.length} PIX`;
+  document.getElementById('ext-resumo-sub').textContent = `${novas} nova(s) • ${dups} já lançada(s) • ${alertas} em outra data (conferir)`;
+}
+
+function renderTabelaExtratoPdf() {
+  atualizarResumoExtratoPdf();
+  const tbody = document.getElementById('ext-tabela-tbody');
+  if (!extratoIaItens.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Nenhum PIX encontrado.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = extratoIaItens.map((it, idx) => {
+    const rowCls = it.dupStatus === 'exata' ? 'ext-row-dup' : (it.dupStatus === 'outra_data' ? 'ext-row-warn' : '');
+    const docsPix = [it.cpfPix ? `CPF: ${it.cpfPix}` : '', it.cnpjPix ? `CNPJ: ${it.cnpjPix}` : ''].filter(Boolean).join(' • ');
+
+    let cliHtml = '';
+    if (it.cliMatch) {
+      const cidade = [it.cliMatch.cidade, it.cliMatch.estado].filter(Boolean).join(' - ');
+      cliHtml = `
+        <div><strong>${escapeHtml(it.nomePix)}</strong></div>
+        <div style="font-size:11px; color:var(--success); margin-top:2px;">
+          👤 <strong>${escapeHtml(it.cliMatch.nome)}</strong>${cidade ? ` (${escapeHtml(cidade)})` : ''}
+          <span class="badge badge-agendado" style="font-size:10px;">via ${escapeHtml(it.matchVia)}</span>
+          ${it.completaDoc ? `<span class="badge badge-concluida" style="font-size:10px;">+ ${escapeHtml(it.completaDoc)}</span>` : ''}
+        </div>
+        ${docsPix ? `<div style="font-size:10.5px; color:var(--muted);">${escapeHtml(docsPix)}</div>` : ''}
+      `;
+    } else {
+      cliHtml = `
+        <div><strong>${escapeHtml(it.nomePix)}</strong> <span class="badge badge-sem-nf" style="font-size:10px;">🆕 Sem cadastro</span></div>
+        ${docsPix ? `<div style="font-size:11px; color:var(--muted); margin-top:2px;">${escapeHtml(docsPix)}</div>` : ''}
+      `;
+    }
+
+    const badgeDupCls = it.dupStatus === 'exata' ? 'badge-cancelado' : (it.dupStatus === 'outra_data' ? 'badge-sem-nf' : 'badge-concluida');
+
+    return `<tr class="${rowCls}">
+      <td style="text-align:center;"><input type="checkbox" ${it.checked ? 'checked' : ''} onchange="updateExtratoItemCampo(${idx},'checked',this.checked)" /></td>
+      <td><strong>${formatDateBr(it.data)}</strong></td>
+      <td>${cliHtml}</td>
+      <td>
+        <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+          <select class="ext-srv-sel" onchange="updateExtratoItemCampo(${idx},'servico',this.value)">
+            ${OPCOES_SERVICO.map(op => `<option value="${escapeHtml(op)}" ${it.servico===op?'selected':''}>${escapeHtml(op)}</option>`).join('')}
+          </select>
+          <input type="number" class="ext-qtd-inp" min="1" step="1" value="${it.qtd}" title="Quantidade" onchange="updateExtratoItemCampo(${idx},'qtd',this.value)" />
+          <strong>${formatMoney(it.valor)}</strong>
+        </div>
+      </td>
+      <td><span class="badge ${badgeDupCls}" style="white-space:normal;">${escapeHtml(it.dupMsg)}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+async function confirmarSalvarExtratoPdf() {
+  if (!currentUser) return;
+  const selecionados = extratoIaItens.filter(x => x.checked);
+  if (!selecionados.length) { showToast('Selecione pelo menos 1 lançamento para gerar OS.', 'warn'); return; }
+
+  const btn = document.getElementById('ext-btn-salvar');
+  btn.disabled = true; btn.textContent = '💾 Gerando OS...';
+
+  const autoCad = document.getElementById('ext-auto-cad').checked;
+  const statusPadrao = document.getElementById('ext-status-padrao').value || 'Concluída - NF não emitida';
+
+  let maxNum = 0;
+  ordens.forEach(o => {
+    const m = String(o.numero || '').match(/\d+/);
+    if (m) { const n = parseInt(m[0], 10); if (n > maxNum) maxNum = n; }
+  });
+
+  const novasOs = [];
+  const clientesSalvarMap = new Map();
+  const clientesCriadosSessao = [];
+  const baseTime = Date.now();
+
+  selecionados.forEach((it, i) => {
+    maxNum++;
+    const numOs = `OS-${String(maxNum).padStart(4, '0')}`;
+    let cli = it.cliMatch;
+
+    if (!cli && autoCad) {
+      cli = clientesCriadosSessao.find(nc =>
+        (it.cnpjPix && normalizarCpfCnpjChave(nc.cnpj) === normalizarCpfCnpjChave(it.cnpjPix)) ||
+        (it.cpfPix && normalizarCpfCnpjChave(nc.cpf) === normalizarCpfCnpjChave(it.cpfPix))
+      ) || null;
+      if (!cli) {
+        const novoId = uid() + i;
+        cli = {
+          id: novoId,
+          nome: it.nomePix,
+          cpf: it.cpfPix || '',
+          cnpj: it.cnpjPix || '',
+          cpfCnpj: it.cnpjPix || it.cpfPix || '',
+          telefone: '',
+          instagram: '',
+          instagramPessoal: '',
+          endereco: '',
+          cidade: '',
+          estado: '',
+          criadoEm: baseTime + i
+        };
+        clientesCriadosSessao.push(cli);
+        clientesSalvarMap.set(novoId, cli);
+      }
+    } else if (cli && autoCad) {
+      const cliBase = clientesSalvarMap.get(cli.id) || { ...cli, cpf: getClienteCpf(cli), cnpj: getClienteCnpj(cli) };
+      let mudouCli = false;
+      const cCpfDig = normalizarCpfCnpjChave(cliBase.cpf);
+      const cCnpjDig = normalizarCpfCnpjChave(cliBase.cnpj);
+      if (it.cpfPix && !cCpfDig) { cliBase.cpf = it.cpfPix; mudouCli = true; }
+      if (it.cnpjPix && !cCnpjDig) { cliBase.cnpj = it.cnpjPix; mudouCli = true; }
+      if (mudouCli) {
+        cliBase.cpfCnpj = cliBase.cnpj || cliBase.cpf;
+        clientesSalvarMap.set(cliBase.id, cliBase);
+        cli = cliBase;
+      }
+    }
+
+    const cliFinal = cli ? (clientesSalvarMap.get(cli.id) || cli) : null;
+    const cpfOs = cliFinal ? (getClienteCpf(cliFinal) || it.cpfPix) : it.cpfPix;
+    const cnpjOs = cliFinal ? (getClienteCnpj(cliFinal) || it.cnpjPix) : it.cnpjPix;
+    const qtd = Math.max(1, Number(it.qtd) || 1);
+    const valorUnit = Number((it.valor / qtd).toFixed(2));
+
+    const osObj = {
+      id: uid() + 'e' + i,
+      numero: numOs,
+      data: it.data,
+      status: statusPadrao,
+      clienteId: cliFinal ? cliFinal.id : '',
+      cliente: {
+        nome: cliFinal ? (cliFinal.nome || it.nomePix) : it.nomePix,
+        cpf: cpfOs,
+        cnpj: cnpjOs,
+        cpfCnpj: cnpjOs || cpfOs,
+        telefone: cliFinal?.telefone || '',
+        instagram: cliFinal?.instagram || '',
+        instagramPessoal: cliFinal?.instagramPessoal || '',
+        endereco: cliFinal?.endereco || '',
+        cidade: cliFinal?.cidade || '',
+        estado: cliFinal?.estado || ''
+      },
+      itens: [{ produto: it.servico, qtd, valorUnit }],
+      subtotal: it.valor,
+      desconto: 0,
+      total: it.valor,
+      observacoes: 'Lançada via Extrato PIX',
+      criadoEm: baseTime + i
+    };
+    novasOs.push(osObj);
+  });
+
+  try {
+    const listaCli = Array.from(clientesSalvarMap.values());
+    if (listaCli.length) await salvarEmLotesFirestore('clientes', listaCli);
+    await salvarEmLotesFirestore('ordens', novasOs);
+
+    fecharModalExtratoPdf();
+    renderOsList();
+    renderClientes();
+    if (document.getElementById('tab-relatorios').classList.contains('active')) {
+      popularAnosRelatorio();
+      renderRelatorios();
+    }
+    showToast(`✅ ${novasOs.length} OS lançada(s)${listaCli.length ? ` e ${listaCli.length} cadastro(s) atualizado(s)` : ''}!`);
+  } catch {
+    showToast('Erro ao salvar as OS no banco.', 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = '💾 Lançar OS Selecionadas';
+  }
+}
 function init() {
   aplicarTema(localStorage.getItem(DARK_MODE_KEY) === '1');
   carregarIgnoradosDuplicados();
