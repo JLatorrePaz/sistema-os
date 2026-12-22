@@ -618,3 +618,26 @@ body.dark input[type="time"] {
   object-fit: cover;
   display: block;
 }
+/* ================= ARRASTAR E REORDENAR AGENDA ================= */
+.ag-drag-col {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding-right: 4px; flex-shrink: 0;
+}
+.ag-drag-handle {
+  touch-action: none; user-select: none; cursor: grab;
+  font-size: 16px; line-height: 1; padding: 2px 4px; color: var(--muted);
+  border: 1px dashed var(--lo-in); background: var(--win-alt);
+}
+.ag-drag-handle:active { cursor: grabbing; color: var(--text); }
+.ag-move-btns { display: flex; gap: 2px; }
+.ag-move-btn {
+  font-family: var(--font-ui); font-size: 9px; line-height: 1; font-weight: 700;
+  padding: 2px 4px; cursor: pointer; background: var(--win-bg); color: var(--text);
+  border-top: 1px solid var(--hi); border-left: 1px solid var(--hi);
+  border-right: 1px solid var(--lo); border-bottom: 1px solid var(--lo);
+}
+.ag-move-btn:disabled { opacity: 0.3; cursor: default; }
+.ag-item[draggable="true"] { transition: opacity 0.15s; }
+.ag-item.dragging { opacity: 0.42; outline: 2px dashed var(--primary); }
+.ag-item.drag-over-top { border-top: 4px solid var(--success) !important; }
+.ag-item.drag-over-bottom { border-bottom: 4px solid var(--success) !important; }

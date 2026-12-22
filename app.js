@@ -2441,14 +2441,156 @@ function renderAgenda() {
   document.getElementById('ag-cal-dias').innerHTML = html;
   renderHorariosDoDia();
 }
+let agDragId = '', agTouchAlvoId = '', agTouchDepois = false;
+
+function getAgendaDoDiaOrdenada(dataIso) {
+  return agenda
+    .filter(a => a.data === dataIso)
+    .sort((a, b) => (a.hora || '').localeCompare(b.hora || '') || ((a.ordemDia ?? 9999) - (b.ordemDia ?? 9999)) || (a.criadoEm || 0) - (b.criadoEm || 0));
+}
+
+function aplicarNovaOrdemAgenda(doDia, novaLista) {
+  const slots = doDia.map(a => a.hora || '');
+  const batch = db.batch();
+  let mudou = false;
+
+  novaLista.forEach((item, idx) => {
+    const novaHora = slots[idx];
+    if (item.hora !== novaHora || item.ordemDia !== idx) {
+      const atualizado = { ...item, hora: novaHora, ordemDia: idx };
+      batch.set(userRef().collection('agenda').doc(item.id), atualizado);
+      const pos = agenda.findIndex(x => x.id === item.id);
+      if (pos !== -1) agenda[pos] = atualizado;
+      mudou = true;
+    }
+  });
+
+  if (!mudou) return;
+  agenda.sort((a, b) => (a.hora || '').localeCompare(b.hora || '') || ((a.ordemDia ?? 9999) - (b.ordemDia ?? 9999)) || (a.criadoEm || 0) - (b.criadoEm || 0));
+  renderHorariosDoDia();
+  if (navigator.onLine) batch.commit().catch(() => showToast('Erro ao salvar nova ordem.', 'error'));
+  else batch.commit().catch(() => {});
+  showToast('↕️ Ordem e horários atualizados!');
+}
+
+function reordenarItemAgenda(dragId, targetId, inserirDepois = false) {
+  if (!currentUser || !dragId || !targetId || dragId === targetId) return;
+  const doDia = getAgendaDoDiaOrdenada(agDiaSel);
+  const fromIdx = doDia.findIndex(a => a.id === dragId);
+  const targetIdx = doDia.findIndex(a => a.id === targetId);
+  if (fromIdx === -1 || targetIdx === -1) return;
+
+  let insertAt = inserirDepois ? targetIdx + 1 : targetIdx;
+  if (fromIdx < insertAt) insertAt--;
+  if (insertAt === fromIdx) return;
+
+  const novaLista = [...doDia];
+  const [movido] = novaLista.splice(fromIdx, 1);
+  novaLista.splice(insertAt, 0, movido);
+  aplicarNovaOrdemAgenda(doDia, novaLista);
+}
+
+function moverItemAgenda(agId, delta) {
+  if (!currentUser) return;
+  const doDia = getAgendaDoDiaOrdenada(agDiaSel);
+  const idx = doDia.findIndex(a => a.id === agId);
+  const novoIdx = idx + delta;
+  if (idx === -1 || novoIdx < 0 || novoIdx >= doDia.length) return;
+
+  const novaLista = [...doDia];
+  const [movido] = novaLista.splice(idx, 1);
+  novaLista.splice(novoIdx, 0, movido);
+  aplicarNovaOrdemAgenda(doDia, novaLista);
+}
+
+function limparDestaquesDragAgenda() {
+  document.querySelectorAll('#ag-dia-lista .ag-item').forEach(el => {
+    el.classList.remove('dragging', 'drag-over-top', 'drag-over-bottom');
+  });
+}
+
+function onAgDragStart(e, id) {
+  if (e.target && e.target.closest('button, a, input, select')) { e.preventDefault(); return; }
+  agDragId = id;
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', id); } catch {}
+  }
+  const el = e.currentTarget;
+  requestAnimationFrame(() => el.classList.add('dragging'));
+}
+
+function onAgDragOver(e) {
+  if (!agDragId) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+  const el = e.currentTarget;
+  if (el.dataset.agId === agDragId) return;
+  const rect = el.getBoundingClientRect();
+  const depois = (e.clientY - rect.top) > (rect.height / 2);
+  document.querySelectorAll('#ag-dia-lista .ag-item').forEach(x => x.classList.remove('drag-over-top', 'drag-over-bottom'));
+  el.classList.add(depois ? 'drag-over-bottom' : 'drag-over-top');
+}
+
+function onAgDragLeave(e) {
+  const el = e.currentTarget;
+  if (!el.contains(e.relatedTarget)) el.classList.remove('drag-over-top', 'drag-over-bottom');
+}
+
+function onAgDrop(e, targetId) {
+  e.preventDefault();
+  const dragId = agDragId || (e.dataTransfer ? e.dataTransfer.getData('text/plain') : '');
+  const el = e.currentTarget;
+  const depois = el.classList.contains('drag-over-bottom');
+  limparDestaquesDragAgenda();
+  agDragId = '';
+  reordenarItemAgenda(dragId, targetId, depois);
+}
+
+function onAgDragEnd() {
+  limparDestaquesDragAgenda();
+  agDragId = '';
+}
+
+function onAgTouchStart(e, id) {
+  if (!e.touches || !e.touches.length) return;
+  agDragId = id; agTouchAlvoId = ''; agTouchDepois = false;
+  const card = e.currentTarget.closest('.ag-item');
+  if (card) card.classList.add('dragging');
+}
+
+function onAgTouchMove(e) {
+  if (!agDragId || !e.touches || !e.touches.length) return;
+  e.preventDefault();
+  const t = e.touches[0];
+  const under = document.elementFromPoint(t.clientX, t.clientY);
+  const alvo = under ? under.closest('#ag-dia-lista .ag-item') : null;
+  document.querySelectorAll('#ag-dia-lista .ag-item').forEach(x => x.classList.remove('drag-over-top', 'drag-over-bottom'));
+  if (alvo && alvo.dataset.agId && alvo.dataset.agId !== agDragId) {
+    const rect = alvo.getBoundingClientRect();
+    agTouchDepois = (t.clientY - rect.top) > (rect.height / 2);
+    agTouchAlvoId = alvo.dataset.agId;
+    alvo.classList.add(agTouchDepois ? 'drag-over-bottom' : 'drag-over-top');
+  } else {
+    agTouchAlvoId = '';
+  }
+}
+
+function onAgTouchEnd() {
+  const dragId = agDragId, targetId = agTouchAlvoId, depois = agTouchDepois;
+  limparDestaquesDragAgenda();
+  agDragId = ''; agTouchAlvoId = ''; agTouchDepois = false;
+  if (dragId && targetId) reordenarItemAgenda(dragId, targetId, depois);
+}
+
 function renderHorariosDoDia() {
-  const doDia = agenda.filter(a => a.data === agDiaSel), ativos = doDia.filter(a => a.status !== 'Cancelado').length;
+  const doDia = getAgendaDoDiaOrdenada(agDiaSel), ativos = doDia.filter(a => a.status !== 'Cancelado').length;
   document.getElementById('ag-dia-titulo').textContent = `Agenda — ${formatDateBr(agDiaSel)}`;
-  document.getElementById('ag-dia-sub').textContent = `${ativos} cliente(s) agendado(s) para este dia`;
+  document.getElementById('ag-dia-sub').textContent = `${ativos} cliente(s) agendado(s) para este dia${doDia.length > 1 ? ' • arraste pelo ⠿ ou use ▲/▼ para mudar a ordem' : ''}`;
   const listaDiaEl = document.getElementById('ag-dia-lista');
   if (!doDia.length) listaDiaEl.innerHTML = `<div class="empty-state" style="padding:1.25rem; background:#f8fafc; border-radius:8px; border:1px dashed var(--border);">Nenhum cliente agendado para ${formatDateBr(agDiaSel)}.</div>`;
   else {
-    listaDiaEl.innerHTML = doDia.map(a => {
+    listaDiaEl.innerHTML = doDia.map((a, idx) => {
       const cls = a.status === 'Atendido' ? 'atendido' : (a.status === 'Cancelado' ? 'cancelado' : '');
       const meta = [a.servico, a.telefone, a.endereco, a.observacao].filter(Boolean).join(' • ');
       const hasTel = onlyDigits(a.telefone).length >= 10;
@@ -2457,7 +2599,16 @@ function renderHorariosDoDia() {
       const nomeCliHtml = cliCad
         ? `<span class="cli-name-link" onclick="abrirFichaCliente('${cliCad.id}')" title="Abrir Ficha do Cliente">${escapeHtml(a.clienteNome)}</span>`
         : escapeHtml(a.clienteNome);
-      return `<div class="ag-item ${cls}">
+      const dragHtml = doDia.length > 1 ? `
+        <div class="ag-drag-col">
+          <div class="ag-drag-handle" title="Arraste para reordenar" ontouchstart="onAgTouchStart(event,'${a.id}')" ontouchmove="onAgTouchMove(event)" ontouchend="onAgTouchEnd()" ontouchcancel="onAgTouchEnd()">⠿</div>
+          <div class="ag-move-btns">
+            <button type="button" class="ag-move-btn" ${idx === 0 ? 'disabled' : ''} onclick="moverItemAgenda('${a.id}', -1)" title="Subir">▲</button>
+            <button type="button" class="ag-move-btn" ${idx === doDia.length - 1 ? 'disabled' : ''} onclick="moverItemAgenda('${a.id}', 1)" title="Descer">▼</button>
+          </div>
+        </div>` : '';
+      return `<div class="ag-item ${cls}" data-ag-id="${escapeHtml(a.id)}" ${doDia.length > 1 ? `draggable="true" ondragstart="onAgDragStart(event,'${a.id}')" ondragover="onAgDragOver(event)" ondragleave="onAgDragLeave(event)" ondrop="onAgDrop(event,'${a.id}')" ondragend="onAgDragEnd()"` : ''}>
+        ${dragHtml}
         <div class="ag-info"><div class="ag-name"><span class="ag-time-badge">${escapeHtml(a.hora)}</span>${nomeCliHtml} ${badgeStatus(a.status)}</div>${meta ? `<div class="ag-meta">${escapeHtml(meta)}</div>` : ''}${igHtml}</div>
         <div class="btn-group">
           ${hasTel ? `<button type="button" class="btn btn-success btn-sm" onclick="abrirWhatsAppAgenda('${a.id}')" title="Confirmar no WhatsApp">💬</button>` : ''}
