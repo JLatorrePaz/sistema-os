@@ -205,10 +205,6 @@ function renderInstagramBadge(rawTrabalho, rawPessoal = '') {
   });
   return `<div class="ig-group">${htmls.join('')}</div>`;
 }
-function renderInstagramBadge(raw) {
-  const ig = parseInstagram(raw);
-  return ig ? `<a href="${escapeHtml(ig.url)}" target="_blank" rel="noopener noreferrer" class="ig-link" title="Abrir Instagram">📸 ${escapeHtml(ig.handle)}</a>` : '';
-}
 
 // ================= CONSULTA CNPJ =================
 function validarCnpj(cnpj) {
@@ -559,7 +555,6 @@ function editCliente(id) {
   document.getElementById('cli-endereco').value = c.endereco || ''; document.getElementById('cli-cidade').value = c.cidade || '';
   document.getElementById('cli-estado').value = c.estado || ''; cnpjConsultadoCli = onlyDigits(c.cpfCnpj);
   document.getElementById('cli-form-title').textContent = 'Editar Cliente'; document.getElementById('cli-submit-btn').textContent = '💾 Atualizar Cliente';
-  document.getElementById('cli-instagram').value = c.instagram || '';
   document.getElementById('cli-instagram-pessoal').value = c.instagramPessoal || '';
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -609,7 +604,7 @@ function renderClientes() {
     if (!search && !searchDigits) return true;
     const t = normText([c.nome, c.cpfCnpj, c.telefone, c.instagram, c.endereco, c.cidade, c.estado].join(' '));
     return (search && t.includes(search)) ||
-      (searchDigits.length >= 3 && (onlyDigits(c.cpfCnpj).includes(searchDigits) || onlyDigits(c.telefone).includes(searchDigits))) ||
+      (searchDigits.length >= 3 && (onlyDigits(c.cpfCnpj).includes(searchDigits) || onlyDigits(c.telefone).includes(searchDigits))) ||renderHorariosDoDia()
       (searchTelKey && normalizarTelefoneChave(c.telefone) === searchTelKey);
   });
   document.getElementById('cli-count-label').textContent = `${clientes.length} cliente(s) cadastrado(s)${filtrados.length !== clientes.length ? ` • ${filtrados.length} encontrado(s)` : ''} — toque no nome ou em 👤 para ver a ficha`;
@@ -624,7 +619,7 @@ function renderClientes() {
       const dias = diasDesde(st.ultima), alerta = (dias !== null && dias >= 60) ? ` <span class="badge badge-sem-nf">⏰ ${dias}d sem retorno</span>` : '';
       histHtml = `<div style="font-size:0.78rem; color:var(--muted); margin-top:2px;">${st.qtd} OS • Total: <strong>${formatMoney(st.total)}</strong> • Última: ${formatDateBr(st.ultima)}${alerta}</div>`;
     }
-    const igHtml = c.instagram ? `<div>${renderInstagramBadge(c.instagram)}</div>` : '';
+    const igHtml = renderInstagramBadge(c.instagram, c.instagramPessoal);
     const cidUf = [c.cidade, c.estado].filter(Boolean).join(' - ') || '—';
     const hasTel = onlyDigits(c.telefone).length >= 10;
     const nomeTxt = c.nome ? escapeHtml(c.nome) : '<span style="color:#94a3b8">(Sem nome)</span>';
@@ -2039,56 +2034,6 @@ async function aplicarItemOrganizarIa(idx, btnEl) {
   }
 }
 
-async function aplicarItemOrganizarIa(idx, btnEl) {
-  if (!currentUser) return;
-  const item = orgIaAlteracoes[idx];
-  if (!item || item.aplicado) return;
-
-  const origTxt = btnEl ? btnEl.textContent : '';
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳'; }
-
-  const c = item.cliente;
-  const atualizado = {
-    ...c,
-    nome: item.novo.nome,
-    telefone: item.novo.telefone,
-    endereco: item.novo.endereco,
-    cidade: item.novo.cidade,
-    estado: item.novo.estado
-  };
-  if (atualizado.endereco !== c.endereco || normText(atualizado.cidade) !== normText(c.cidade)) {
-    delete atualizado.lat; delete atualizado.lng;
-  }
-
-  try {
-    await userRef().collection('clientes').doc(c.id).set(atualizado);
-    const pos = clientes.findIndex(x => x.id === c.id);
-    if (pos !== -1) clientes[pos] = atualizado;
-
-    item.aplicado = true;
-    showToast(`✅ "${atualizado.nome}" atualizado!`);
-
-    // Atualiza o visual da linha:
-    const row = document.getElementById(`org-row-${idx}`);
-    if (row) {
-      row.style.background = 'var(--rec-bg)';
-      row.style.opacity = '0.75';
-    }
-    const chk = row ? row.querySelector('.org-item-check') : null;
-    if (chk) { chk.checked = false; chk.disabled = true; }
-    if (btnEl) {
-      btnEl.className = 'btn btn-outline btn-sm';
-      btnEl.textContent = '✅ Salvo';
-      btnEl.disabled = true;
-    }
-
-    renderClientes();
-    verificarClienteExistenteOs();
-  } catch {
-    showToast('Erro ao salvar alteração.', 'error');
-    if (btnEl) { btnEl.disabled = false; btnEl.textContent = origTxt; }
-  }
-}
 function toggleTodosOrganizarIa() {
   const checks = document.querySelectorAll('.org-item-check');
   if (!checks.length) return;
@@ -2500,7 +2445,7 @@ function renderHorariosDoDia() {
       const meta = [a.servico, a.telefone, a.endereco, a.observacao].filter(Boolean).join(' • ');
       const hasTel = onlyDigits(a.telefone).length >= 10;
       const cliCad = (a.clienteId && clientes.find(c => c.id === a.clienteId)) || encontrarClienteCorrespondente(a.clienteNome, '', a.telefone);
-      const igHtml = cliCad?.instagram ? `<div style="margin-top:3px;">${renderInstagramBadge(cliCad.instagram)}</div>` : '';
+      const igHtml = cliCad ? renderInstagramBadge(cliCad.instagram, cliCad.instagramPessoal) : '';
       const nomeCliHtml = cliCad
         ? `<span class="cli-name-link" onclick="abrirFichaCliente('${cliCad.id}')" title="Abrir Ficha do Cliente">${escapeHtml(a.clienteNome)}</span>`
         : escapeHtml(a.clienteNome);
@@ -3346,7 +3291,7 @@ function renderCardClienteLateral(item) {
         </label>
         <div style="min-width:0;">
           <strong class="cli-name-link" onclick="abrirFichaCliente('${c.id}')" title="Abrir Ficha do Cliente">${escapeHtml(c.nome) || '(Sem nome)'}</strong>
-          ${c.instagram ? `<div>${renderInstagramBadge(c.instagram)}</div>` : ''}
+          ${(c.instagram || c.instagramPessoal) ? `<div>${renderInstagramBadge(c.instagram, c.instagramPessoal)}</div>` : ''}
         </div>
       </div>
       <span class="badge ${badgeCor}">${ultTxt}</span>
