@@ -536,3 +536,36 @@ body.dark input[type="date"],
 body.dark input[type="time"] {
   color-scheme: dark;
 }
+/* ================= MODAL CONFIRMAR NF (OBRIGATÓRIO ANEXAR) ================= */
+#confirmar-nf-modal {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 1050;
+  padding: 0.75rem; overflow-y: auto; align-items: center; justify-content: center;
+}
+#confirmar-nf-modal.open { display: flex !important; }
+.cnf-box {
+  background: var(--win-bg); width: 100%; max-width: 600px; padding: 10px;
+  border-top: 2px solid var(--hi); border-left: 2px solid var(--hi);
+  border-right: 2px solid var(--lo); border-bottom: 2px solid var(--lo);
+  box-shadow: inset 1px 1px 0 var(--hi-in), inset -1px -1px 0 var(--lo-in), 5px 5px 0 rgba(0,0,0,0.45);
+  display: flex; flex-direction: column; max-height: 92vh; overflow-y: auto;
+}
+.cnf-box > .card-header {
+  background: linear-gradient(90deg, var(--title-bg) 0%, var(--title-bg-2) 100%);
+  color: var(--title-text); padding: 5px 8px; margin: -8px -8px 10px; border-bottom: none; box-shadow: none;
+}
+.cnf-box > .card-header .card-title,
+.cnf-box > .card-header .card-subtitle { color: var(--title-text); }
+.cnf-resumo-os {
+  background: var(--surface); border: 1px solid var(--lo-in); border-left: 5px solid var(--primary);
+  padding: 7px 9px; margin-bottom: 8px; font-size: 12px;
+}
+.cnf-upload-box {
+  background: var(--win-alt); border: 1px solid var(--lo-in);
+  padding: 8px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px;
+}
+.cnf-alerta {
+  display: none; padding: 7px 9px; margin-bottom: 8px; font-size: 12px; border: 1px solid;
+}
+.cnf-alerta.warn { display: block; background: var(--warn-bg); border-color: var(--warning); color: var(--warning); }
+.cnf-alerta.ok { display: block; background: var(--rec-bg); border-color: var(--success); color: var(--success); }
+.cnf-file-hint { font-size: 11px; color: var(--muted); word-break: break-word; }

@@ -1180,7 +1180,55 @@
     </div>
   </div>
 </div>
+<!-- Modal Confirmar Emissão da NF (Exige XML ou PDF/Foto) -->
+<div id="confirmar-nf-modal">
+  <div class="cnf-box">
+    <div class="card-header" style="margin-bottom:0.75rem;">
+      <div>
+        <h2 class="card-title">✅ Confirmar Emissão de Nota Fiscal</h2>
+        <span class="card-subtitle" id="cnf-sub">Anexe o arquivo da NF para concluir a ordem</span>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" onclick="fecharModalConfirmarNf()">✕</button>
+    </div>
 
+    <div id="cnf-os-resumo" class="cnf-resumo-os"></div>
+
+    <form id="cnf-form" onsubmit="handleConfirmarNfModal(event)">
+      <input type="hidden" id="cnf-os-id" />
+
+      <div class="cnf-upload-box">
+        <div class="form-group">
+          <label for="cnf-xml-file">📄 XML da NFS-e (Recomendado — preenche tudo sozinho e gera o link!)</label>
+          <input type="file" id="cnf-xml-file" accept=".xml,text/xml,application/xml" onchange="onConfirmarNfXmlChange(event)" />
+          <span id="cnf-xml-info" class="cnf-file-hint">Baixe o XML no Emissor Nacional — ele pesa ~5 KB e valida CPF/CNPJ e valor.</span>
+        </div>
+        <div class="form-group" style="margin-top:4px;">
+          <label for="cnf-pdf-file">📎 PDF / Foto da NF (Obrigatório se não anexar o XML)</label>
+          <input type="file" id="cnf-pdf-file" accept=".pdf,image/*" onchange="onConfirmarNfPdfChange(event)" />
+          <span id="cnf-pdf-info" class="cnf-file-hint">Você pode enviar só o XML, só o PDF/foto, ou os dois juntos.</span>
+        </div>
+      </div>
+
+      <div id="cnf-alerta-box" class="cnf-alerta"></div>
+
+      <div class="grid" style="margin-bottom:8px;">
+        <div class="form-group"><label for="cnf-numero">Nº da NF</label><input type="text" id="cnf-numero" placeholder="Ex: 215" /></div>
+        <div class="form-group"><label for="cnf-data">Data de Emissão</label><input type="date" id="cnf-data" required /></div>
+        <div class="form-group"><label for="cnf-valor">Valor (R$)</label><input type="text" inputmode="decimal" id="cnf-valor" placeholder="0,00" /></div>
+      </div>
+
+      <div class="form-group" style="margin-bottom:10px;">
+        <label for="cnf-obs">Observação (Opcional)</label>
+        <input type="text" id="cnf-obs" placeholder="Ex: Enviada no WhatsApp do cliente..." />
+      </div>
+
+      <div class="btn-group" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-outline" onclick="fecharModalConfirmarNf()">Cancelar</button>
+        <button type="submit" id="cnf-submit-btn" class="btn btn-success">✅ Confirmar e Salvar NF</button>
+      </div>
+    </form>
+  </div>
+</div>
 <div id="toast-container"></div>
 <script src="app.js"></script>
 </body>
