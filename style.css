@@ -526,3 +526,13 @@ body.dark .espera-chip.active { background: #14532d; color: #eaffef; }
 .ficha-nf-body { flex: 1; min-width: 210px; }
 .ficha-nf-head { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 3px; font-size: 12px; }
 .ficha-nf-meta { font-size: 11px; color: var(--muted); word-break: break-word; }
+/* Corrige o fundo branco dos formulários da Ficha no modo escuro */
+#ficha-nf-form, #ficha-oc-form {
+  background: var(--win-alt) !important;
+  border: 1px solid var(--lo-in) !important;
+  color: var(--text) !important;
+}
+body.dark input[type="date"],
+body.dark input[type="time"] {
+  color-scheme: dark;
+}
