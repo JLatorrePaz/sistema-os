@@ -647,10 +647,10 @@ function renderClientes() {
   const q = document.getElementById('cli-search').value;
   const ufFiltro = document.getElementById('cli-filter-uf')?.value || '';
   const cidFiltro = document.getElementById('cli-filter-cidade')?.value || '';
-  const only60d = document.getElementById('cli-filter-60d')?.checked || false;
+  const only90d = document.getElementById('cli-filter-60d')?.checked || false;
 
   const chipWrap = document.getElementById('cli-chip-60d-wrap');
-  if (chipWrap) chipWrap.classList.toggle('active', only60d);
+  if (chipWrap) chipWrap.classList.toggle('active', only90d);
 
   const search = normText(q), searchDigits = onlyDigits(q), searchTelKey = normalizarTelefoneChave(q);
   const { mapId, mapCpf, mapTel, mapNome } = calcularResumoClientes();
@@ -662,24 +662,24 @@ function renderClientes() {
     mapNome[normText(c.nome)] ||
     null;
 
-  let total60d = 0;
+  let total90d = 0;
   clientes.forEach(c => {
     const st = getResumo(c);
     if (st) {
       const dias = diasDesde(st.ultima);
-      if (dias !== null && dias >= 60) total60d++;
+      if (dias !== null && dias >= 90) total90d++;
     }
   });
-  const lbl60 = document.getElementById('cli-filter-60d-lbl');
-  if (lbl60) lbl60.textContent = `⏰ +60d sem retorno (${total60d})`;
+  const lbl90 = document.getElementById('cli-filter-60d-lbl');
+  if (lbl90) lbl90.textContent = `⏰ +90d sem retorno (${total90d})`;
 
   const filtrados = clientes.filter(c => {
     if (ufFiltro && String(c.estado || '').trim().toUpperCase() !== ufFiltro) return false;
     if (cidFiltro && normText(c.cidade || '') !== cidFiltro) return false;
-    if (only60d) {
+    if (only90d) {
       const st = getResumo(c);
       const dias = st ? diasDesde(st.ultima) : null;
-      if (dias === null || dias < 60) return false;
+      if (dias === null || dias < 90) return false;
     }
     if (!search && !searchDigits) return true;
     const t = normText([c.nome, c.cpfCnpj, c.telefone, c.instagram, c.instagramPessoal, c.endereco, c.cidade, c.estado].join(' '));
@@ -688,7 +688,7 @@ function renderClientes() {
       (searchTelKey && normalizarTelefoneChave(c.telefone) === searchTelKey);
   });
 
-  if (only60d) {
+  if (only90d) {
     filtrados.sort((a, b) => {
       const dA = diasDesde(getResumo(a)?.ultima) ?? 0;
       const dB = diasDesde(getResumo(b)?.ultima) ?? 0;
@@ -696,7 +696,7 @@ function renderClientes() {
     });
   }
 
-  document.getElementById('cli-count-label').textContent = `${clientes.length} cliente(s) cadastrado(s)${filtrados.length !== clientes.length ? ` • ${filtrados.length} encontrado(s)` : ''}${only60d ? ' (mais tempo sem retorno primeiro)' : ''} — toque no nome ou em 👤 para ver a ficha`;
+  document.getElementById('cli-count-label').textContent = `${clientes.length} cliente(s) cadastrado(s)${filtrados.length !== clientes.length ? ` • ${filtrados.length} encontrado(s)` : ''}${only90d ? ' (mais tempo sem retorno primeiro)' : ''} — toque no nome ou em 👤 para ver a ficha`;
   if (!filtrados.length) {
     tbody.innerHTML = `<tr><td colspan="8" class="empty-state">Nenhum cliente encontrado com esse filtro.</td></tr>`;
     moreBox.style.display = 'none';
@@ -709,7 +709,7 @@ function renderClientes() {
     const ocBadge = ocAbertas ? ` <span class="badge badge-cancelado" title="Reclamação/Ocorrência em aberto">⚠️ ${ocAbertas} ocorr.</span>` : '';
     let histHtml = '';
     if (st) {
-      const dias = diasDesde(st.ultima), alerta = (dias !== null && dias >= 60) ? ` <span class="badge badge-sem-nf">⏰ ${dias}d sem retorno</span>` : '';
+      const dias = diasDesde(st.ultima), alerta = (dias !== null && dias >= 90) ? ` <span class="badge badge-sem-nf">⏰ ${dias}d sem retorno</span>` : '';
       histHtml = `<div style="font-size:0.78rem; color:var(--muted); margin-top:2px;">${st.qtd} OS • Total: <strong>${formatMoney(st.total)}</strong> • Última: ${formatDateBr(st.ultima)}${alerta}</div>`;
     }
     const igHtml = renderInstagramBadge(c.instagram, c.instagramPessoal) || '<span style="color:#94a3b8">—</span>';
