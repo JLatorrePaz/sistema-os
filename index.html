@@ -438,8 +438,10 @@
                 <option value="Alimentação na Rota">🍽️ Alimentação na Rota</option>
                 <option value="Manutenção / Ferramentas">🔧 Manutenção / Ferramentas</option>
                 <option value="Outros Gastos">📦 Outros Gastos</option>
-                <option value="Impostos / Contabilidade / Fixos">🏛️ Impostos / Contabilidade / Fixos</option>
-                <option value="Pró-labore / Retiradas">💵 Pró-labore / Retiradas</option>
+                <option value="Honorário Contábil">📊 Honorário Contábil</option>
+                <option value="INSS">🧾 INSS</option>
+                <option value="Impostos">🏛️ Impostos</option>
+                <option value="Pró-labore Sócios">💵 Pró-labore Sócios</option>
               </select>
             </div>
             <div class="form-group"><label for="gasto-desc">Descrição (Opcional)</label><input type="text" id="gasto-desc" placeholder="Ex: Posto Shell, DAS Simples, Pró-labore..." /></div>
@@ -471,8 +473,10 @@
           </div>
           <div class="gasto-toggles-row">
             <strong style="font-size:11px; color:var(--muted);">Somar no lucro/totais:</strong>
-            <label class="cli-save-check" title="Incluir DAS, contador e custos fixos na conta do lucro"><input type="checkbox" id="gasto-inc-impostos" onchange="renderGastos()" /><span>🏛️ Impostos / Fixos</span></label>
-            <label class="cli-save-check" title="Descontar retiradas de pró-labore dos sócios na conta do lucro"><input type="checkbox" id="gasto-inc-prolabore" onchange="renderGastos()" /><span>💵 Pró-labore</span></label>
+            <label class="cli-save-check" title="Incluir Honorário Contábil"><input type="checkbox" id="gasto-inc-contabil" onchange="renderGastos()" /><span>📊 Honorário Contábil</span></label>
+            <label class="cli-save-check" title="Incluir INSS"><input type="checkbox" id="gasto-inc-inss" onchange="renderGastos()" /><span>🧾 INSS</span></label>
+            <label class="cli-save-check" title="Incluir Impostos (DAS, ISS, etc.)"><input type="checkbox" id="gasto-inc-impostos" onchange="renderGastos()" /><span>🏛️ Impostos</span></label>
+            <label class="cli-save-check" title="Descontar Pró-labore dos Sócios"><input type="checkbox" id="gasto-inc-prolabore" onchange="renderGastos()" /><span>💵 Pró-labore Sócios</span></label>
           </div>
         </div>
 
@@ -488,8 +492,10 @@
             <option value="Alimentação na Rota">Alimentação na Rota</option>
             <option value="Manutenção / Ferramentas">Manutenção / Ferramentas</option>
             <option value="Outros Gastos">Outros Gastos</option>
-            <option value="Impostos / Contabilidade / Fixos">Impostos / Contabilidade / Fixos</option>
-            <option value="Pró-labore / Retiradas">Pró-labore / Retiradas</option>
+            <option value="Honorário Contábil">Honorário Contábil</option>
+            <option value="INSS">INSS</option>
+            <option value="Impostos">Impostos</option>
+            <option value="Pró-labore Sócios">Pró-labore Sócios</option>
           </select>
         </div>
         <div class="table-wrapper">
@@ -594,8 +600,10 @@
 
         <div class="rel-opcoes-bar">
           <strong style="font-size:11px; color:var(--muted);">Descontar do Lucro &amp; Gráficos:</strong>
-          <label class="cli-save-check" title="Incluir DAS, contador e custos fixos da empresa"><input type="checkbox" id="rel-inc-impostos" checked onchange="renderRelatorios()" /><span>🏛️ Impostos / Fixos</span></label>
-          <label class="cli-save-check" title="Descontar retiradas de pró-labore dos sócios"><input type="checkbox" id="rel-inc-prolabore" onchange="renderRelatorios()" /><span>💵 Pró-labore / Retiradas</span></label>
+          <label class="cli-save-check" title="Incluir Honorário Contábil"><input type="checkbox" id="rel-inc-contabil" checked onchange="renderRelatorios()" /><span>📊 Honorário Contábil</span></label>
+          <label class="cli-save-check" title="Incluir INSS"><input type="checkbox" id="rel-inc-inss" checked onchange="renderRelatorios()" /><span>🧾 INSS</span></label>
+          <label class="cli-save-check" title="Incluir Impostos (DAS, ISS, etc.)"><input type="checkbox" id="rel-inc-impostos" checked onchange="renderRelatorios()" /><span>🏛️ Impostos</span></label>
+          <label class="cli-save-check" title="Descontar Pró-labore dos Sócios"><input type="checkbox" id="rel-inc-prolabore" onchange="renderRelatorios()" /><span>💵 Pró-labore Sócios</span></label>
         </div>
       </div>
 

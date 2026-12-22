@@ -4447,16 +4447,33 @@ function abrirBuscaGoogleMapsRegiao() {
   }
 }
 
-// ================= GASTOS, PRÓ-LABORE, IMPOSTOS & VIAGENS =================
-const CAT_GASTO_IMPOSTO = 'Impostos / Contabilidade / Fixos';
-const CAT_GASTO_PROLABORE = 'Pró-labore / Retiradas';
+// ================= GASTOS, HONORÁRIOS, INSS, IMPOSTOS, PRÓ-LABORE & VIAGENS =================
+const CAT_GASTO_CONTABIL = 'Honorário Contábil';
+const CAT_GASTO_INSS = 'INSS';
+const CAT_GASTO_IMPOSTO = 'Impostos';
+const CAT_GASTO_PROLABORE = 'Pró-labore Sócios';
 
-function gastoEhImposto(g) { return g?.categoria === CAT_GASTO_IMPOSTO; }
-function gastoEhProlabore(g) { return g?.categoria === CAT_GASTO_PROLABORE; }
-function gastoEstaAtivoNoCalculo(g, incImp, incPro) {
-  if (gastoEhImposto(g)) return !!incImp;
-  if (gastoEhProlabore(g)) return !!incPro;
+function gastoEhContabil(g) { return g?.categoria === CAT_GASTO_CONTABIL; }
+function gastoEhInss(g) { return g?.categoria === CAT_GASTO_INSS; }
+function gastoEhImposto(g) { return g?.categoria === CAT_GASTO_IMPOSTO || g?.categoria === 'Impostos / Contabilidade / Fixos'; }
+function gastoEhProlabore(g) { return g?.categoria === CAT_GASTO_PROLABORE || g?.categoria === 'Pró-labore / Retiradas'; }
+
+function gastoEstaAtivoNoCalculo(g, opts) {
+  if (gastoEhContabil(g)) return !!opts.contabil;
+  if (gastoEhInss(g)) return !!opts.inss;
+  if (gastoEhImposto(g)) return !!opts.impostos;
+  if (gastoEhProlabore(g)) return !!opts.prolabore;
   return true;
+}
+
+function lerOpcoesGasto(prefixo) {
+  const padraoFixos = prefixo === 'rel';
+  return {
+    contabil: document.getElementById(`${prefixo}-inc-contabil`)?.checked ?? padraoFixos,
+    inss: document.getElementById(`${prefixo}-inc-inss`)?.checked ?? padraoFixos,
+    impostos: document.getElementById(`${prefixo}-inc-impostos`)?.checked ?? padraoFixos,
+    prolabore: document.getElementById(`${prefixo}-inc-prolabore`)?.checked ?? false
+  };
 }
 
 function getIntervaloSemana(offsetSemanas = 0) {
@@ -4547,8 +4564,11 @@ function handleSaveGasto(e) {
 }
 function editGasto(id) {
   const g = gastos.find(i => i.id === id); if (!g) return;
+  let catVal = g.categoria || 'Outros Gastos';
+  if (catVal === 'Impostos / Contabilidade / Fixos') catVal = CAT_GASTO_IMPOSTO;
+  if (catVal === 'Pró-labore / Retiradas') catVal = CAT_GASTO_PROLABORE;
   document.getElementById('gasto-edit-id').value = g.id; document.getElementById('gasto-data').value = g.data || todayIso();
-  document.getElementById('gasto-categoria').value = g.categoria || 'Outros Gastos'; document.getElementById('gasto-desc').value = g.descricao || '';
+  document.getElementById('gasto-categoria').value = catVal; document.getElementById('gasto-desc').value = g.descricao || '';
   document.getElementById('gasto-valor').value = Number(g.valor || 0).toFixed(2).replace('.', ',');
   document.getElementById('gasto-form-title').textContent = 'Editar Gasto'; document.getElementById('gasto-submit-btn').textContent = '💾 Atualizar Gasto';
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4565,22 +4585,31 @@ function getGastosFiltradosAtual() {
   const q = normText(document.getElementById('gasto-search').value);
   const cat = document.getElementById('gasto-filter-cat').value;
   const r = getGastoRange();
-  return gastos.filter(g =>
-    (!r.ativo || (g.data && g.data >= r.ini && g.data <= r.fim)) &&
-    (!cat || g.categoria === cat) &&
-    (!q || normText([g.categoria, g.descricao, formatDateBr(g.data)].join(' ')).includes(q))
-  );
+  return gastos.filter(g => {
+    const catMatch = !cat || g.categoria === cat ||
+      (cat === CAT_GASTO_IMPOSTO && g.categoria === 'Impostos / Contabilidade / Fixos') ||
+      (cat === CAT_GASTO_PROLABORE && g.categoria === 'Pró-labore / Retiradas');
+    return (!r.ativo || (g.data && g.data >= r.ini && g.data <= r.fim)) &&
+      catMatch &&
+      (!q || normText([g.categoria, g.descricao, formatDateBr(g.data)].join(' ')).includes(q));
+  });
+}
+
+function badgeClasseGasto(g) {
+  if (gastoEhContabil(g) || gastoEhImposto(g)) return 'badge-agendado';
+  if (gastoEhInss(g)) return 'badge-sem-nf';
+  if (gastoEhProlabore(g)) return 'badge-roxo';
+  return 'badge-gasto';
 }
 
 function renderGastos() {
   const tbody = document.getElementById('gastos-tbody'), moreBox = document.getElementById('gastos-load-more');
   const hoje = todayIso(), mesAtual = hoje.slice(0, 7), sem = getIntervaloSemana(0);
-  const incImp = document.getElementById('gasto-inc-impostos')?.checked || false;
-  const incPro = document.getElementById('gasto-inc-prolabore')?.checked || false;
+  const opts = lerOpcoesGasto('gasto');
 
-  const gastosHoje = gastos.filter(g => g.data === hoje && gastoEstaAtivoNoCalculo(g, incImp, incPro));
-  const gastosSem = gastos.filter(g => g.data && g.data >= sem.ini && g.data <= sem.fim && gastoEstaAtivoNoCalculo(g, incImp, incPro));
-  const gastosMes = gastos.filter(g => (g.data || '').startsWith(mesAtual) && gastoEstaAtivoNoCalculo(g, incImp, incPro));
+  const gastosHoje = gastos.filter(g => g.data === hoje && gastoEstaAtivoNoCalculo(g, opts));
+  const gastosSem = gastos.filter(g => g.data && g.data >= sem.ini && g.data <= sem.fim && gastoEstaAtivoNoCalculo(g, opts));
+  const gastosMes = gastos.filter(g => (g.data || '').startsWith(mesAtual) && gastoEstaAtivoNoCalculo(g, opts));
   const osSem = ordens.filter(o => o.data && o.data >= sem.ini && o.data <= sem.fim);
 
   const totalHoje = gastosHoje.reduce((s, g) => s + (Number(g.valor) || 0), 0);
@@ -4616,7 +4645,7 @@ function renderGastos() {
   if (viagemBox) {
     if (r.ativo) {
       const todosPer = gastos.filter(g => g.data && g.data >= r.ini && g.data <= r.fim);
-      const gastosPer = todosPer.filter(g => gastoEstaAtivoNoCalculo(g, incImp, incPro));
+      const gastosPer = todosPer.filter(g => gastoEstaAtivoNoCalculo(g, opts));
       const osPer = ordens.filter(o => o.data && o.data >= r.ini && o.data <= r.fim);
       const totGasPer = gastosPer.reduce((s, g) => s + (Number(g.valor) || 0), 0);
       const totFatPer = osPer.reduce((s, o) => s + (Number(o.total) || 0), 0);
@@ -4636,11 +4665,17 @@ function renderGastos() {
       const chipsCat = Object.entries(porCat).sort((a, b) => b[1] - a[1])
         .map(([catNome, val]) => `<span class="gasto-cat-chip">${escapeHtml(catNome)}: <strong>${formatMoney(val)}</strong></span>`).join('');
 
-      const impFora = !incImp ? todosPer.filter(gastoEhImposto).reduce((s, g) => s + (Number(g.valor) || 0), 0) : 0;
-      const proFora = !incPro ? todosPer.filter(gastoEhProlabore).reduce((s, g) => s + (Number(g.valor) || 0), 0) : 0;
       const extrasFora = [];
-      if (impFora > 0) extrasFora.push(`🏛️ Impostos: ${formatMoney(impFora)}`);
-      if (proFora > 0) extrasFora.push(`💵 Pró-labore: ${formatMoney(proFora)}`);
+      const addFora = (ativo, fn, lbl) => {
+        if (!ativo) {
+          const v = todosPer.filter(fn).reduce((s, g) => s + (Number(g.valor) || 0), 0);
+          if (v > 0) extrasFora.push(`${lbl}: ${formatMoney(v)}`);
+        }
+      };
+      addFora(opts.contabil, gastoEhContabil, '📊 Honorário Contábil');
+      addFora(opts.inss, gastoEhInss, '🧾 INSS');
+      addFora(opts.impostos, gastoEhImposto, '🏛️ Impostos');
+      addFora(opts.prolabore, gastoEhProlabore, '💵 Pró-labore Sócios');
 
       const periodoLbl = r.isSingle ? formatDateBr(r.ini) : `${formatDateBr(r.ini)} a ${formatDateBr(r.fim)}`;
       viagemBox.className = `gasto-viagem-resumo open ${clsStatus}`;
@@ -4674,14 +4709,11 @@ function renderGastos() {
     : `${gastos.length} gasto(s) registrado(s)`;
 
   if (!filtrados.length) { tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Nenhum gasto encontrado.</td></tr>`; moreBox.style.display = 'none'; return; }
-  tbody.innerHTML = filtrados.slice(0, gastoRenderLimit).map(g => {
-    const bCls = gastoEhImposto(g) ? 'badge-agendado' : (gastoEhProlabore(g) ? 'badge-roxo' : 'badge-gasto');
-    return `<tr>
-      <td>${formatDateBr(g.data)}</td><td><span class="badge ${bCls}">${escapeHtml(g.categoria)}</span></td>
-      <td>${escapeHtml(g.descricao) || '<span style="color:#94a3b8">—</span>'}</td><td><strong style="color:var(--danger);">${formatMoney(g.valor)}</strong></td>
-      <td style="text-align:right; white-space:nowrap;"><button class="btn btn-outline btn-sm" onclick="editGasto('${g.id}')">✏️</button> <button class="btn btn-danger btn-sm" onclick="deleteGasto('${g.id}')">🗑️</button></td>
-    </tr>`;
-  }).join('');
+  tbody.innerHTML = filtrados.slice(0, gastoRenderLimit).map(g => `<tr>
+    <td>${formatDateBr(g.data)}</td><td><span class="badge ${badgeClasseGasto(g)}">${escapeHtml(g.categoria)}</span></td>
+    <td>${escapeHtml(g.descricao) || '<span style="color:#94a3b8">—</span>'}</td><td><strong style="color:var(--danger);">${formatMoney(g.valor)}</strong></td>
+    <td style="text-align:right; white-space:nowrap;"><button class="btn btn-outline btn-sm" onclick="editGasto('${g.id}')">✏️</button> <button class="btn btn-danger btn-sm" onclick="deleteGasto('${g.id}')">🗑️</button></td>
+  </tr>`).join('');
   if (filtrados.length > gastoRenderLimit) {
     moreBox.style.display = 'block';
     moreBox.innerHTML = `<button type="button" class="btn btn-outline btn-sm" onclick="mostrarMaisGastos()">Mostrar mais (${filtrados.length - gastoRenderLimit} restantes)</button>`;
@@ -4759,18 +4791,19 @@ function getOrdensFiltradasRelatorio() {
 function calcularDadosRelatorio() {
   const lista = getOrdensFiltradasRelatorio(), hoje = new Date(), mesSel = document.getElementById('rel-mes').value;
   const anoSel = document.getElementById('rel-ano').value || String(hoje.getFullYear()), mesNome = NOMES_MESES[Number(mesSel)-1] || '', ymSel = `${anoSel}-${mesSel}`;
-  const incImp = document.getElementById('rel-inc-impostos')?.checked ?? true;
-  const incPro = document.getElementById('rel-inc-prolabore')?.checked || false;
+  const opts = lerOpcoesGasto('rel');
 
   const range = getRelRange(), matchRange = (dt) => dt && dt >= range.ini && dt <= range.fim;
   const listaMes = lista.filter(o => (o.data||'').startsWith(ymSel)), listaAno = lista.filter(o => (o.data||'').startsWith(`${anoSel}-`));
   const listaPeriodo = range.ativo ? lista.filter(o => matchRange(o.data)).sort((a,b) => (b.data||'').localeCompare(a.data||'') || (b.criadoEm||0) - (a.criadoEm||0)) : (relModo === 'mes' ? listaMes : (relModo === 'ano' ? listaAno : lista));
 
   const gastosPeriodoTodos = range.ativo ? gastos.filter(g => matchRange(g.data)) : (relModo === 'mes' ? gastos.filter(g => (g.data||'').startsWith(ymSel)) : (relModo === 'ano' ? gastos.filter(g => (g.data||'').startsWith(`${anoSel}-`)) : gastos));
-  const gastosPeriodo = gastosPeriodoTodos.filter(g => gastoEstaAtivoNoCalculo(g, incImp, incPro));
+  const gastosPeriodo = gastosPeriodoTodos.filter(g => gastoEstaAtivoNoCalculo(g, opts));
   const totalGastos = gastosPeriodo.reduce((acc, g) => acc + (Number(g.valor)||0), 0);
-  const totalProlaborePeriodo = gastosPeriodoTodos.filter(gastoEhProlabore).reduce((acc, g) => acc + (Number(g.valor)||0), 0);
+  const totalContabilPeriodo = gastosPeriodoTodos.filter(gastoEhContabil).reduce((acc, g) => acc + (Number(g.valor)||0), 0);
+  const totalInssPeriodo = gastosPeriodoTodos.filter(gastoEhInss).reduce((acc, g) => acc + (Number(g.valor)||0), 0);
   const totalImpostosPeriodo = gastosPeriodoTodos.filter(gastoEhImposto).reduce((acc, g) => acc + (Number(g.valor)||0), 0);
+  const totalProlaborePeriodo = gastosPeriodoTodos.filter(gastoEhProlabore).reduce((acc, g) => acc + (Number(g.valor)||0), 0);
 
   const totalPeriodo = listaPeriodo.reduce((acc, o) => acc + (Number(o.total)||0), 0), qtdPeriodo = listaPeriodo.length, ticketMedio = qtdPeriodo > 0 ? totalPeriodo/qtdPeriodo : 0;
   const lucroPeriodo = totalPeriodo - totalGastos;
@@ -4798,12 +4831,12 @@ function calcularDadosRelatorio() {
   const catMap = {};
   gastosPeriodoTodos.forEach(g => {
     const nome = g.categoria || 'Outros Gastos';
-    if (!catMap[nome]) catMap[nome] = { nome, qtd: 0, total: 0, ativo: gastoEstaAtivoNoCalculo(g, incImp, incPro) };
+    if (!catMap[nome]) catMap[nome] = { nome, qtd: 0, total: 0, ativo: gastoEstaAtivoNoCalculo(g, opts) };
     catMap[nome].qtd++;
     catMap[nome].total += Number(g.valor) || 0;
   });
 
-  const gastosMesAtivos = gastos.filter(g => (g.data||'').startsWith(ymSel) && gastoEstaAtivoNoCalculo(g, incImp, incPro));
+  const gastosMesAtivos = gastos.filter(g => (g.data||'').startsWith(ymSel) && gastoEstaAtivoNoCalculo(g, opts));
   const diasNoMes = new Date(Number(anoSel), Number(mesSel), 0).getDate(), diarioLabels = [], diarioValores = [], diarioGastos = [];
   for (let d = 1; d <= diasNoMes; d++) {
     const ds = String(d).padStart(2,'0'), iso = `${anoSel}-${mesSel}-${ds}`;
@@ -4821,7 +4854,7 @@ function calcularDadosRelatorio() {
     semanalGastos.push(gastosMesAtivos.filter(g=>(g.data||'')>=`${anoSel}-${mesSel}-${iS}`&&(g.data||'')<=`${anoSel}-${mesSel}-${fS}`).reduce((s,g)=>s+(Number(g.valor)||0),0));
   });
 
-  const gastosAnoAtivos = gastos.filter(g => (g.data||'').startsWith(`${anoSel}-`) && gastoEstaAtivoNoCalculo(g, incImp, incPro));
+  const gastosAnoAtivos = gastos.filter(g => (g.data||'').startsWith(`${anoSel}-`) && gastoEstaAtivoNoCalculo(g, opts));
   const mensalLabels = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'], mensalValores = [], mensalGastos = [], mensalLucro = [];
   for (let m = 1; m <= 12; m++) {
     const ym = `${anoSel}-${String(m).padStart(2,'0')}`;
@@ -4830,7 +4863,7 @@ function calcularDadosRelatorio() {
     mensalValores.push(vFat); mensalGastos.push(vGas); mensalLucro.push(vFat - vGas);
   }
 
-  const gastosTodosAtivos = gastos.filter(g => gastoEstaAtivoNoCalculo(g, incImp, incPro));
+  const gastosTodosAtivos = gastos.filter(g => gastoEstaAtivoNoCalculo(g, opts));
   const anosSet = new Set([hoje.getFullYear(), hoje.getFullYear()-1, hoje.getFullYear()-2]);
   lista.forEach(o => { if (o.data&&o.data.length>=4) { const y = parseInt(o.data.slice(0,4),10); if (!isNaN(y)) anosSet.add(y); } });
   gastos.forEach(g => { if (g.data&&g.data.length>=4) { const y = parseInt(g.data.slice(0,4),10); if (!isNaN(y)) anosSet.add(y); } });
@@ -4845,8 +4878,8 @@ function calcularDadosRelatorio() {
   const erroDocOrdens = ordensNoPeriodo.filter(o => o.status === 'Concluída - Erro CPF/CNPJ').sort((a,b) => (b.data||'').localeCompare(a.data||''));
   const periodoTexto = range.ativo ? (range.isSingle ? formatDateBr(range.ini) : `${formatDateBr(range.ini)} a ${formatDateBr(range.fim)}`) : (relModo==='mes'?`${mesNome} de ${anoSel}`:(relModo==='ano'?`Ano de ${anoSel}`:'Todos os Anos'));
   return {
-    incImp, incPro, range, listaPeriodo, gastosPeriodo, gastosPeriodoTodos, erroDocOrdens, periodoTexto, mesNome, anoSel,
-    kpis:{ totalPeriodo, qtdPeriodo, totalGastos, qtdGastos:gastosPeriodo.length, lucroPeriodo, totalProlaborePeriodo, totalImpostosPeriodo, totalAfiacao, qtdAfiacao, totalVendas, qtdVendas, ticketMedio, qtdSemNfPeriodo, qtdErroDocPeriodo },
+    opts, range, listaPeriodo, gastosPeriodo, gastosPeriodoTodos, erroDocOrdens, periodoTexto, mesNome, anoSel,
+    kpis:{ totalPeriodo, qtdPeriodo, totalGastos, qtdGastos:gastosPeriodo.length, lucroPeriodo, totalContabilPeriodo, totalInssPeriodo, totalImpostosPeriodo, totalProlaborePeriodo, totalAfiacao, qtdAfiacao, totalVendas, qtdVendas, ticketMedio, qtdSemNfPeriodo, qtdErroDocPeriodo },
     diario:{labels:diarioLabels,valores:diarioValores,gastos:diarioGastos},
     semanal:{labels:semanalLabels,valores:semanalValores,gastos:semanalGastos},
     mensal:{labels:mensalLabels,valores:mensalValores,gastos:mensalGastos,lucro:mensalLucro},
@@ -4882,25 +4915,29 @@ function renderRelatorios() {
   document.getElementById('kpi-1-sub').textContent = `${d.kpis.qtdPeriodo} ${d.range.isSingle ? 'OS no dia' : 'OS no período'}`;
 
   const descParts = ['Operacional'];
-  if (d.incImp) descParts.push('Impostos');
-  if (d.incPro) descParts.push('Pró-labore');
+  if (d.opts.contabil) descParts.push('Contáb.');
+  if (d.opts.inss) descParts.push('INSS');
+  if (d.opts.impostos) descParts.push('Impostos');
+  if (d.opts.prolabore) descParts.push('Pró-labore');
   document.getElementById('kpi-5-val').textContent = formatMoney(d.kpis.totalGastos);
   document.getElementById('kpi-5-sub').textContent = `${d.kpis.qtdGastos} lanç. (${descParts.join(' + ')})`;
 
   const lucroEl = document.getElementById('kpi-6-val'), lucroCard = document.getElementById('kpi-lucro-card');
   const lucroLbl = document.getElementById('kpi-6-label'), lucroSub = document.getElementById('kpi-6-sub');
-  if (lucroLbl) lucroLbl.textContent = d.incPro ? 'Caixa após Pró-labore' : 'Lucro da Empresa';
+  if (lucroLbl) lucroLbl.textContent = d.opts.prolabore ? 'Caixa após Pró-labore' : 'Lucro da Empresa';
   lucroEl.textContent = formatMoney(d.kpis.lucroPeriodo);
   lucroEl.style.color = d.kpis.lucroPeriodo < 0 ? 'var(--danger)' : 'var(--success)';
   lucroCard.className = `kpi-card ${d.kpis.lucroPeriodo < 0 ? 'red' : 'green'}`;
   if (lucroSub) {
-    if (!d.incPro && d.kpis.totalProlaborePeriodo > 0) {
+    if (!d.opts.prolabore && d.kpis.totalProlaborePeriodo > 0) {
       const caixaFinal = d.kpis.lucroPeriodo - d.kpis.totalProlaborePeriodo;
       lucroSub.textContent = `Após pró-labore (${formatMoney(d.kpis.totalProlaborePeriodo)}): ${formatMoney(caixaFinal)}`;
-    } else if (!d.incImp && d.kpis.totalImpostosPeriodo > 0) {
-      lucroSub.textContent = `Impostos fora (${formatMoney(d.kpis.totalImpostosPeriodo)})`;
     } else {
-      lucroSub.textContent = 'Faturamento − Gastos';
+      const fora = [];
+      if (!d.opts.contabil && d.kpis.totalContabilPeriodo > 0) fora.push(`Contáb.: ${formatMoney(d.kpis.totalContabilPeriodo)}`);
+      if (!d.opts.inss && d.kpis.totalInssPeriodo > 0) fora.push(`INSS: ${formatMoney(d.kpis.totalInssPeriodo)}`);
+      if (!d.opts.impostos && d.kpis.totalImpostosPeriodo > 0) fora.push(`Imp.: ${formatMoney(d.kpis.totalImpostosPeriodo)}`);
+      lucroSub.textContent = fora.length ? `Fora: ${fora.join(' • ')}` : 'Faturamento − Gastos';
     }
   }
 
@@ -5015,7 +5052,17 @@ function renderRelatorios() {
 function exportarRelatorioExcel() {
   if (!checkXlsxLoaded()) return;
   const d = calcularDadosRelatorio(), wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{ 'Período':d.periodoTexto, 'Faturamento Bruto (R$)':d.kpis.totalPeriodo, 'Gastos Considerados (R$)':d.kpis.totalGastos, 'Lucro Líquido (R$)':d.kpis.lucroPeriodo, 'Impostos no Período (R$)':d.kpis.totalImpostosPeriodo, 'Pró-labore no Período (R$)':d.kpis.totalProlaborePeriodo, 'Qtd OS':d.kpis.qtdPeriodo }]), 'Resumo');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{
+    'Período': d.periodoTexto,
+    'Faturamento Bruto (R$)': d.kpis.totalPeriodo,
+    'Gastos Considerados (R$)': d.kpis.totalGastos,
+    'Lucro Líquido (R$)': d.kpis.lucroPeriodo,
+    'Honorário Contábil (R$)': d.kpis.totalContabilPeriodo,
+    'INSS (R$)': d.kpis.totalInssPeriodo,
+    'Impostos (R$)': d.kpis.totalImpostosPeriodo,
+    'Pró-labore Sócios (R$)': d.kpis.totalProlaborePeriodo,
+    'Qtd OS': d.kpis.qtdPeriodo
+  }]), 'Resumo');
   if (d.topCidades.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.topCidades.map(c=>({'Cidade':c.nome,'Qtd OS':c.qtd,'Total Faturado (R$)':c.total}))), 'Por Cidade');
   if (d.gastosPorCat.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.gastosPorCat.map(c=>({'Categoria':c.nome,'Lançamentos':c.qtd,'Total (R$)':c.total,'Incluído no Lucro':c.ativo?'Sim':'Não'}))), 'Gastos por Categoria');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.diario.labels.map((dia,i)=>({'Dia':`${dia}/${document.getElementById('rel-mes').value}/${d.anoSel}`,'Faturamento (R$)':d.diario.valores[i],'Gastos (R$)':d.diario.gastos[i],'Lucro (R$)':d.diario.valores[i]-d.diario.gastos[i]}))), 'Diario');
