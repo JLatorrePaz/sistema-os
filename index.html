@@ -111,10 +111,11 @@
 
             <div class="grid">
               <div class="form-group"><label for="os-cli-nome">Nome do Cliente</label><input type="text" id="os-cli-nome" placeholder="Nome completo ou empresa" oninput="verificarClienteExistenteOs()" /></div>
+              <div class="form-group"><label for="os-cli-cpf">CPF</label><input type="text" id="os-cli-cpf" placeholder="000.000.000-00" oninput="verificarClienteExistenteOs()" /></div>
               <div class="form-group">
-                <label for="os-cli-cpfcnpj">CPF / CNPJ</label>
+                <label for="os-cli-cnpj">CNPJ</label>
                 <div style="display:flex; gap:0.4rem; align-items:center;">
-                  <input type="text" id="os-cli-cpfcnpj" style="flex:1; min-width:0;" placeholder="CPF ou CNPJ (preenche só)" oninput="onOsCpfCnpjInput()" />
+                  <input type="text" id="os-cli-cnpj" style="flex:1; min-width:0;" placeholder="00.000.000/0001-00 (puxa só)" oninput="onOsCnpjInput()" />
                   <button type="button" id="btn-busca-cnpj-os" class="btn btn-primary btn-sm" style="white-space:nowrap;" onclick="buscarDadosCnpj('os', true)" title="Puxar todos os dados do CNPJ na Receita">🔍 CNPJ</button>
                 </div>
               </div>
@@ -167,7 +168,7 @@
           </select>
         </div>
         <div class="table-wrapper">
-          <table><thead><tr><th>Nº OS</th><th>Data</th><th>Cliente (CPF / Insta)</th><th>Serviço / Venda</th><th>Status</th><th>Total</th><th style="text-align:right;">Ações Rápidas</th></tr></thead><tbody id="os-list-tbody"></tbody></table>
+          <table><thead><tr><th>Nº OS</th><th>Data</th><th>Cliente (Docs / Insta)</th><th>Serviço / Venda</th><th>Status</th><th>Total</th><th style="text-align:right;">Ações Rápidas</th></tr></thead><tbody id="os-list-tbody"></tbody></table>
         </div>
         <div id="os-load-more" class="load-more-wrap" style="display:none;"></div>
       </div>
@@ -515,10 +516,11 @@
         <form id="cliente-form" onsubmit="handleSaveCliente(event)">
           <input type="hidden" id="cli-edit-id" />
           <div class="grid">
+            <div class="form-group"><label for="cli-cpf">CPF</label><input type="text" id="cli-cpf" placeholder="000.000.000-00" /></div>
             <div class="form-group">
-              <label for="cli-cpfcnpj">CPF / CNPJ</label>
+              <label for="cli-cnpj">CNPJ</label>
               <div style="display:flex; gap:0.4rem; align-items:center;">
-                <input type="text" id="cli-cpfcnpj" style="flex:1; min-width:0;" placeholder="CPF ou CNPJ (puxa dados só)" oninput="onCliCpfCnpjInput()" />
+                <input type="text" id="cli-cnpj" style="flex:1; min-width:0;" placeholder="00.000.000/0001-00 (puxa só)" oninput="onCliCnpjInput()" />
                 <button type="button" id="btn-busca-cnpj-cli" class="btn btn-primary btn-sm" style="white-space:nowrap;" onclick="buscarDadosCnpj('cli', true)" title="Puxar todos os dados do CNPJ na Receita">🔍 CNPJ</button>
               </div>
             </div>
@@ -565,7 +567,8 @@
               <tr>
                 <th>Nome / Histórico</th>
                 <th>Instagram</th>
-                <th>CPF/CNPJ</th>
+                <th>CPF</th>
+                <th>CNPJ</th>
                 <th>Telefone</th>
                 <th>Endereço</th>
                 <th>Cidade</th>
@@ -923,13 +926,13 @@
 <div id="bulk-ia-modal">
   <div class="bulk-box">
     <div class="card-header" style="margin-bottom:0.75rem;">
-      <div><h2 class="card-title">🤖 Atualização de Cadastros com IA</h2><span class="card-subtitle">Cole anotações com CPF/CNPJ e a IA atualiza ou cadastra novos clientes</span></div>
+      <div><h2 class="card-title">🤖 Atualização de Cadastros com IA</h2><span class="card-subtitle">Cole anotações, tabela ou extrato PIX — a IA cruza por CNPJ, CPF, Telefone ou Nome e atualiza</span></div>
       <button type="button" class="btn btn-outline btn-sm" onclick="fecharModalBulkIa()">✕</button>
     </div>
     <div id="bulk-etapa-input" style="overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:0.75rem;">
       <div class="form-group">
-        <label for="bulk-texto-anotacoes">Cole suas anotações ou mensagens com os dados:</label>
-        <textarea id="bulk-texto-anotacoes" style="min-height:160px; font-size:0.9rem;" placeholder="Exemplo:&#10;CPF 123.456.789-00 mudou para Rua Nova 120, Porto Alegre, insta @novoinsta&#10;04567891234 agora mora em Florianópolis, tel 48999998888"></textarea>
+        <label for="bulk-texto-anotacoes">Cole suas anotações, tabela ou linhas do extrato aqui:</label>
+        <textarea id="bulk-texto-anotacoes" style="min-height:160px; font-size:0.9rem;" placeholder="Exemplo:&#10;Felipe Rodrigues | CNPJ 28.256.151/0001-24&#10;Cleber Heisser Lopes | CPF 026.027.750-96&#10;Euclides Schuwartz CPF 296.698.710-34 tel 51999998888 Porto Alegre"></textarea>
       </div>
       <div class="btn-group" style="justify-content:flex-end;">
         <button type="button" class="btn btn-outline" onclick="fecharModalBulkIa()">Cancelar</button>
@@ -938,10 +941,23 @@
     </div>
     <div id="bulk-etapa-revisao" style="display:none; overflow-y:auto; flex:1; flex-direction:column; gap:0.75rem;">
       <div style="display:flex; justify-content:space-between; align-items:center;"><span id="bulk-resumo-contagem" style="font-size:0.9rem; font-weight:700;">Conferência</span><button type="button" class="btn btn-outline btn-sm" onclick="voltarParaInputBulkIa()">✏️ Editar Texto</button></div>
-      <div class="table-wrapper" style="max-height:46vh; overflow-y:auto;"><table><thead><tr><th>Cliente</th><th>CPF / CNPJ</th><th>Dados / Alterações</th><th style="text-align:right;">Ação</th></tr></thead><tbody id="bulk-tabela-tbody"></tbody></table></div>
+      <div class="table-wrapper" style="max-height:46vh; overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:34px; text-align:center;"><input type="checkbox" id="bulk-check-all" checked onchange="toggleTodosBulkIa(this.checked)" title="Marcar / Desmarcar todos" /></th>
+              <th>Cliente</th>
+              <th>CPF / CNPJ</th>
+              <th>Dados / Alterações</th>
+              <th style="text-align:right;">Ação</th>
+            </tr>
+          </thead>
+          <tbody id="bulk-tabela-tbody"></tbody>
+        </table>
+      </div>
       <div class="btn-group" style="justify-content:flex-end; margin-top:auto; padding-top:0.5rem; border-top:1px solid var(--border-light);">
         <button type="button" class="btn btn-outline" onclick="fecharModalBulkIa()">Cancelar</button>
-        <button type="button" id="bulk-btn-gravar" class="btn btn-success" onclick="confirmarGravacaoBulkIa()">💾 Confirmar e Gravar no Banco</button>
+        <button type="button" id="bulk-btn-gravar" class="btn btn-success" onclick="confirmarGravacaoBulkIa()">💾 Confirmar e Gravar Selecionados</button>
       </div>
     </div>
   </div>
