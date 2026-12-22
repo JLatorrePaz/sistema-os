@@ -4502,7 +4502,21 @@ async function processarAnotacoesBulkIa() {
   if (!key) { showToast('Configure sua chave Gemini na aba Config para usar a IA.', 'warn'); return; }
   if (!navigator.onLine) { showToast('Sem internet para processar com a IA.', 'error'); return; }
   const btn = document.getElementById('bulk-btn-processar'); btn.disabled = true; btn.textContent = '✨ Extraindo dados com IA...';
-  const promptIa = `Você é um extrator de dados cadastrais para uma empresa de Afiação de Tesouras.\nRecebi anotações brutas contendo atualizações e novos clientes.\nAnalise o texto e identifique cada cliente exclusivamente pelo seu CPF ou CNPJ.\nREGRAS:\n1. A chave principal é "cpfCnpj".\n2. Extraia os campos citados: "cidade", "endereco", "instagram", "telefone", "estado" (UF maiúscula) ou "nome".\n3. Formate "cidade" em Title Case.\n4. Se um campo não foi citado, deixe "". NÃO invente dados.\n5. Retorne ESTRITAMENTE um array JSON puro:\n[{"cpfCnpj":"00000000000","nome":"","instagram":"","telefone":"","endereco":"","cidade":"","estado":""}]\n\nTEXTO:\n${texto}`;
+  const promptIa = `Você é um extrator de dados cadastrais para uma empresa de Afiação de Tesouras.
+Recebi anotações brutas contendo atualizações e novos clientes.
+Analise o texto e identifique cada cliente exclusivamente pelo seu CPF ou CNPJ.
+REGRAS:
+1. A chave principal é "cpfCnpj".
+2. Extraia os campos citados: "nome", "telefone", "instagram", "instagramPessoal", "endereco", "cidade", "estado" (UF maiúscula).
+3. Em "instagram", coloque o Instagram de trabalho/salão/barbearia/pet shop (se houver só um Instagram sem especificar, coloque aqui).
+4. Em "instagramPessoal", coloque o Instagram pessoal/do dono/do profissional (só preencha se o texto trouxer um perfil pessoal ou um segundo Instagram).
+5. Formate "cidade" em Title Case.
+6. Se um campo não foi citado, deixe "". NÃO invente dados.
+7. Retorne ESTRITAMENTE um array JSON puro:
+[{"cpfCnpj":"00000000000","nome":"","instagram":"","instagramPessoal":"","telefone":"","endereco":"","cidade":"","estado":""}]
+
+TEXTO:
+${texto}`;
   try {
     const resp = await chamarApiGemini(key, promptIa, false, false);
     const matchJson = resp.texto.replace(/^```json\s*/i, '').replace(/```$/i, '').trim().match(/\[[\s\S]*\]/);
@@ -4510,12 +4524,13 @@ async function processarAnotacoesBulkIa() {
     const extraidos = JSON.parse(matchJson[0]);
     if (!Array.isArray(extraidos) || !extraidos.length) throw new Error('Nenhum dado com CPF/CNPJ válido foi extraído.');
     bulkIaAlteracoes = [];
+    const camposLista = ['nome', 'telefone', 'instagram', 'instagramPessoal', 'endereco', 'cidade', 'estado'];
     extraidos.forEach(item => {
       const docDig = onlyDigits(item.cpfCnpj); if (!docDig || docDig.length < 5) return;
       const clienteExistente = clientes.find(c => onlyDigits(c.cpfCnpj) === docDig);
       if (clienteExistente) {
         const mudancas = [];
-        ['nome', 'telefone', 'instagram', 'endereco', 'cidade', 'estado'].forEach(campo => {
+        camposLista.forEach(campo => {
           let valNovo = String(item[campo] || '').trim(); if (!valNovo) return;
           if (campo === 'cidade') valNovo = titleCaseBr(valNovo);
           if (campo === 'estado') valNovo = valNovo.toUpperCase();
@@ -4526,7 +4541,7 @@ async function processarAnotacoesBulkIa() {
         bulkIaAlteracoes.push({ encontrado: true, novo: false, cliente: clienteExistente, cpfCnpj: item.cpfCnpj, mudancas, dadosNovos: item });
       } else {
         const camposPreenchidos = [];
-        ['nome', 'telefone', 'instagram', 'endereco', 'cidade', 'estado'].forEach(campo => {
+        camposLista.forEach(campo => {
           let val = String(item[campo] || '').trim(); if (!val) return;
           if (campo === 'cidade') val = titleCaseBr(val);
           if (campo === 'estado') val = val.toUpperCase();
@@ -4546,7 +4561,7 @@ function renderTabelaRevisaoBulkIa() {
   const aptos = bulkIaAlteracoes.filter(a => (a.encontrado && a.mudancas.length > 0) || a.novo).length;
   document.getElementById('bulk-resumo-contagem').textContent = `${aptos} cliente(s) pronto(s) para gravação`;
   if (!bulkIaAlteracoes.length) { tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Nenhum dado identificado nas anotações.</td></tr>`; return; }
-  const labels = { nome:'Nome', telefone:'Telefone', instagram:'Instagram', endereco:'Endereço', cidade:'Cidade', estado:'UF' };
+  const labels = { nome:'Nome', telefone:'Telefone', instagram:'Insta Trabalho', instagramPessoal:'Insta Pessoal', endereco:'Endereço', cidade:'Cidade', estado:'UF' };
   tbody.innerHTML = bulkIaAlteracoes.map(item => {
     if (item.novo) {
       const dadosHtml = item.mudancas.map(m => `<div class="bulk-diff-item"><strong>${labels[m.campo]||m.campo}:</strong> <span class="novo">${escapeHtml(m.para)}</span></div>`).join('');
@@ -4565,9 +4580,15 @@ async function confirmarGravacaoBulkIa() {
   paraProcessar.forEach((alt, idxOffset) => {
     if (alt.novo) {
       const novoCli = {
-        id: uid() + idxOffset, nome: alt.dadosNovos.nome || '', cpfCnpj: formatarCnpj(alt.cpfCnpj) || alt.cpfCnpj,
-        telefone: alt.dadosNovos.telefone || '', instagram: alt.dadosNovos.instagram || '', endereco: alt.dadosNovos.endereco || '',
-        cidade: alt.dadosNovos.cidade ? titleCaseBr(alt.dadosNovos.cidade) : '', estado: alt.dadosNovos.estado ? alt.dadosNovos.estado.toUpperCase() : '',
+        id: uid() + idxOffset,
+        nome: alt.dadosNovos.nome || '',
+        cpfCnpj: formatarCnpj(alt.cpfCnpj) || alt.cpfCnpj,
+        telefone: alt.dadosNovos.telefone || '',
+        instagram: alt.dadosNovos.instagram || '',
+        instagramPessoal: alt.dadosNovos.instagramPessoal || '',
+        endereco: alt.dadosNovos.endereco || '',
+        cidade: alt.dadosNovos.cidade ? titleCaseBr(alt.dadosNovos.cidade) : '',
+        estado: alt.dadosNovos.estado ? alt.dadosNovos.estado.toUpperCase() : '',
         criadoEm: Date.now() + idxOffset
       };
       clientesParaSalvar.push(novoCli); clientes.unshift(novoCli); novosCount++;
