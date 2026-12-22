@@ -394,8 +394,7 @@
       </div>
     </section>
 
-    <!-- ================= ABA GASTOS / DESPESAS ================= -->
-    <!-- ================= ABA GASTOS / DESPESAS ================= -->
+     <!-- ================= ABA GASTOS / DESPESAS ================= -->
     <section id="tab-gastos" class="tab-section">
       <div class="kpi-grid">
         <div class="kpi-card red">
@@ -422,7 +421,7 @@
 
       <div class="card">
         <div class="card-header">
-          <div><h2 class="card-title" id="gasto-form-title">Lançar Gasto / Despesa</h2><span class="card-subtitle">Gasolina, cera, rebolo, alimentação, estoque e outros custos</span></div>
+          <div><h2 class="card-title" id="gasto-form-title">Lançar Gasto / Despesa</h2><span class="card-subtitle">Gasolina, insumos, alimentação, impostos ou pró-labore</span></div>
           <button type="button" class="btn btn-outline btn-sm" onclick="resetGastoForm()">Limpar Campos</button>
         </div>
         <form id="gasto-form" onsubmit="handleSaveGasto(event)">
@@ -438,9 +437,11 @@
                 <option value="Alimentação na Rota">🍽️ Alimentação na Rota</option>
                 <option value="Manutenção / Ferramentas">🔧 Manutenção / Ferramentas</option>
                 <option value="Outros Gastos">📦 Outros Gastos</option>
+                <option value="Impostos / Contabilidade / Fixos">🏛️ Impostos / Contabilidade / Fixos</option>
+                <option value="Pró-labore / Retiradas">💵 Pró-labore / Retiradas</option>
               </select>
             </div>
-            <div class="form-group"><label for="gasto-desc">Descrição (Opcional)</label><input type="text" id="gasto-desc" placeholder="Ex: Posto Shell, Rebolo 800, Cera..." /></div>
+            <div class="form-group"><label for="gasto-desc">Descrição (Opcional)</label><input type="text" id="gasto-desc" placeholder="Ex: Posto Shell, DAS Simples, Pró-labore..." /></div>
             <div class="form-group"><label for="gasto-valor">Valor (R$)</label><input type="text" inputmode="decimal" id="gasto-valor" required placeholder="0,00" /></div>
           </div>
           <div class="btn-group" style="margin-top:1.15rem; justify-content:flex-end;">
@@ -467,13 +468,18 @@
             <button type="button" class="btn btn-outline btn-sm" onclick="selecionarGastoPeriodoRapido('mes')">Este mês</button>
             <button type="button" id="gasto-data-limpar" class="btn btn-outline btn-sm" style="display:none;" onclick="limparFiltroGastoData()">✕ Limpar datas</button>
           </div>
+          <div class="gasto-toggles-row">
+            <strong style="font-size:11px; color:var(--muted);">Somar no lucro/totais:</strong>
+            <label class="cli-save-check" title="Incluir DAS, contador e custos fixos na conta do lucro"><input type="checkbox" id="gasto-inc-impostos" onchange="renderGastos()" /><span>🏛️ Impostos / Fixos</span></label>
+            <label class="cli-save-check" title="Descontar retiradas de pró-labore dos sócios na conta do lucro"><input type="checkbox" id="gasto-inc-prolabore" onchange="renderGastos()" /><span>💵 Pró-labore</span></label>
+          </div>
         </div>
 
         <div id="gasto-viagem-resumo" class="gasto-viagem-resumo"></div>
 
         <div class="toolbar">
           <input type="text" id="gasto-search" class="search-box" placeholder="Buscar por descrição, categoria ou data..." oninput="onGastoSearchInput()" />
-          <select id="gasto-filter-cat" style="width:auto; min-width:220px;" onchange="onGastoSearchInput()">
+          <select id="gasto-filter-cat" style="width:auto; min-width:230px;" onchange="onGastoSearchInput()">
             <option value="">Todas as Categorias</option>
             <option value="Gasolina / Combustível">Gasolina / Combustível</option>
             <option value="Insumos (Cera, Rebolo, Lixa, Óleo)">Insumos (Cera, Rebolo, Lixa, Óleo)</option>
@@ -481,6 +487,8 @@
             <option value="Alimentação na Rota">Alimentação na Rota</option>
             <option value="Manutenção / Ferramentas">Manutenção / Ferramentas</option>
             <option value="Outros Gastos">Outros Gastos</option>
+            <option value="Impostos / Contabilidade / Fixos">Impostos / Contabilidade / Fixos</option>
+            <option value="Pró-labore / Retiradas">Pró-labore / Retiradas</option>
           </select>
         </div>
         <div class="table-wrapper">
@@ -541,7 +549,7 @@
     <section id="tab-relatorios" class="tab-section">
       <div class="card">
         <div class="card-header" style="margin-bottom:1rem;">
-          <div><h2 class="card-title">Relatórios de Faturamento e Lucro</h2><span class="card-subtitle">Escolha a visualização ou pesquise um dia / intervalo específico</span></div>
+          <div><h2 class="card-title">Relatórios Gerenciais, Lucro &amp; Regiões</h2><span class="card-subtitle">Faturamento × Gastos × Lucro, cidades mais rentáveis e fechamento mensal/anual</span></div>
           <button type="button" class="btn btn-success btn-sm" onclick="exportarRelatorioExcel()">📊 Exportar Relatório Excel</button>
         </div>
         <div class="rel-mode-tabs">
@@ -582,12 +590,18 @@
           </div>
           <div class="form-group" id="rel-ano-group"><label for="rel-ano">Ano de Referência</label><select id="rel-ano" onchange="onRelMesAnoChange()"></select></div>
         </div>
+
+        <div class="rel-opcoes-bar">
+          <strong style="font-size:11px; color:var(--muted);">Descontar do Lucro &amp; Gráficos:</strong>
+          <label class="cli-save-check" title="Incluir DAS, contador e custos fixos da empresa"><input type="checkbox" id="rel-inc-impostos" checked onchange="renderRelatorios()" /><span>🏛️ Impostos / Fixos</span></label>
+          <label class="cli-save-check" title="Descontar retiradas de pró-labore dos sócios"><input type="checkbox" id="rel-inc-prolabore" onchange="renderRelatorios()" /><span>💵 Pró-labore / Retiradas</span></label>
+        </div>
       </div>
 
       <div class="kpi-grid">
         <div class="kpi-card"><div class="kpi-label" id="kpi-1-label">Faturamento Bruto</div><div class="kpi-value" id="kpi-1-val">R$ 0,00</div><div class="kpi-sub" id="kpi-1-sub">0 OS no período</div></div>
         <div class="kpi-card red"><div class="kpi-label">Gastos no Período</div><div class="kpi-value" id="kpi-5-val">R$ 0,00</div><div class="kpi-sub" id="kpi-5-sub">0 despesa(s)</div></div>
-        <div class="kpi-card green" id="kpi-lucro-card"><div class="kpi-label">Lucro Líquido</div><div class="kpi-value" id="kpi-6-val">R$ 0,00</div><div class="kpi-sub" id="kpi-1-sub">Faturamento − Gastos</div></div>
+        <div class="kpi-card green" id="kpi-lucro-card"><div class="kpi-label" id="kpi-6-label">Lucro da Empresa</div><div class="kpi-value" id="kpi-6-val">R$ 0,00</div><div class="kpi-sub" id="kpi-6-sub">Faturamento − Gastos</div></div>
         <div class="kpi-card green"><div class="kpi-label">Afiação de Tesouras</div><div class="kpi-value" id="kpi-2-val">R$ 0,00</div><div class="kpi-sub" id="kpi-2-sub">0 unidades</div></div>
         <div class="kpi-card purple"><div class="kpi-label">Vendas de Tesouras</div><div class="kpi-value" id="kpi-3-val">R$ 0,00</div><div class="kpi-sub" id="kpi-3-sub">0 unidades</div></div>
         <div class="kpi-card orange"><div class="kpi-label">Ticket Médio</div><div class="kpi-value" id="kpi-4-val">R$ 0,00</div><div class="kpi-sub" id="kpi-4-sub">0 NF pendentes</div></div>
@@ -611,11 +625,17 @@
       </div>
 
       <div id="charts-modo-mes" class="charts-grid">
-        <div class="card" style="margin-bottom:0;"><div class="card-header"><div><h3 class="card-title">Faturamento Diário</h3><span class="card-subtitle" id="chart-diario-sub">Toque na barra para filtrar</span></div></div><div class="chart-box"><canvas id="chart-diario"></canvas></div></div>
-        <div class="card" style="margin-bottom:0;"><div class="card-header"><div><h3 class="card-title">Faturamento Semanal</h3><span class="card-subtitle" id="chart-semanal-sub">Semanas do mês</span></div></div><div class="chart-box"><canvas id="chart-semanal"></canvas></div></div>
+        <div class="card" style="margin-bottom:0;"><div class="card-header"><div><h3 class="card-title">Faturamento × Gastos Diário</h3><span class="card-subtitle" id="chart-diario-sub">Toque na barra para filtrar</span></div></div><div class="chart-box"><canvas id="chart-diario"></canvas></div></div>
+        <div class="card" style="margin-bottom:0;"><div class="card-header"><div><h3 class="card-title">Faturamento × Gastos Semanal</h3><span class="card-subtitle" id="chart-semanal-sub">Semanas do mês</span></div></div><div class="chart-box"><canvas id="chart-semanal"></canvas></div></div>
       </div>
-      <div id="charts-modo-ano" class="card" style="display:none;"><div class="card-header"><div><h3 class="card-title">Faturamento Mensal</h3><span class="card-subtitle" id="chart-mensal-sub">Janeiro a Dezembro</span></div></div><div class="chart-box"><canvas id="chart-mensal"></canvas></div></div>
-      <div id="charts-modo-anual" class="card" style="display:none;"><div class="card-header"><div><h3 class="card-title">Faturamento Anual</h3><span class="card-subtitle">Comparativo de todos os anos</span></div></div><div class="chart-box"><canvas id="chart-anual"></canvas></div></div>
+      <div id="charts-modo-ano" class="card" style="display:none;"><div class="card-header"><div><h3 class="card-title">Faturamento × Gastos × Lucro Mensal</h3><span class="card-subtitle" id="chart-mensal-sub">Janeiro a Dezembro</span></div></div><div class="chart-box"><canvas id="chart-mensal"></canvas></div></div>
+      <div id="charts-modo-anual" class="card" style="display:none;"><div class="card-header"><div><h3 class="card-title">Faturamento × Gastos × Lucro Anual</h3><span class="card-subtitle">Comparativo de todos os anos</span></div></div><div class="chart-box"><canvas id="chart-anual"></canvas></div></div>
+
+      <div class="charts-grid">
+        <div class="card" style="margin-bottom:0;"><div class="card-header"><div><h3 class="card-title">🗺️ Faturamento por Cidade</h3><span class="card-subtitle" id="rel-cid-sub">No período selecionado</span></div></div><div class="table-wrapper" style="max-height:270px; overflow-y:auto;"><table><thead><tr><th>Cidade / UF</th><th style="text-align:center;">OS</th><th style="text-align:right;">Faturado (%)</th></tr></thead><tbody id="rel-top-cidades-tbody"></tbody></table></div></div>
+        <div class="card" style="margin-bottom:0;"><div class="card-header"><div><h3 class="card-title">💸 Gastos por Categoria</h3><span class="card-subtitle" id="rel-cat-sub">No período selecionado</span></div></div><div class="table-wrapper" style="max-height:270px; overflow-y:auto;"><table><thead><tr><th>Categoria</th><th style="text-align:center;">Qtd</th><th style="text-align:right;">Total (%)</th></tr></thead><tbody id="rel-gastos-cat-tbody"></tbody></table></div></div>
+      </div>
+
       <div class="charts-grid">
         <div class="card" style="margin-bottom:0;"><div class="card-header"><div><h3 class="card-title">Ordens por Status</h3><span class="card-subtitle" id="chart-status-sub">No período selecionado</span></div></div><div class="chart-box"><canvas id="chart-status"></canvas></div></div>
         <div class="card" style="margin-bottom:0;"><div class="card-header"><div><h3 class="card-title">Afiação vs Vendas de Tesouras</h3><span class="card-subtitle" id="rel-prod-sub">No período selecionado</span></div></div><div class="table-wrapper" style="max-height:270px; overflow-y:auto;"><table><thead><tr><th>Serviço / Venda</th><th style="text-align:center;">Qtd</th><th style="text-align:right;">Total Faturado</th></tr></thead><tbody id="rel-top-produtos-tbody"></tbody></table></div></div>

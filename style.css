@@ -602,3 +602,13 @@ body.dark input[type="time"] {
   background: var(--surface); border: 1px solid var(--lo-in); padding: 2px 6px;
   font-size: 11px; font-family: var(--font-num); color: var(--text);
 }
+/* ================= OPÇÕES DE CÁLCULO (GASTOS & RELATÓRIOS) ================= */
+.rel-opcoes-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  margin-top: 8px; padding: 7px 9px; background: var(--win-alt);
+  border: 1px solid var(--lo-in); font-size: 12px;
+}
+.gasto-toggles-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+  width: 100%; padding-top: 4px; border-top: 1px solid var(--hi-in);
+}
