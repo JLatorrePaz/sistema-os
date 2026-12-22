@@ -2476,24 +2476,137 @@ function renderHorariosDoDia() {
     return `<div class="slot-row"><div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;"><span class="slot-time">${h}</span>${info}</div><button type="button" class="btn btn-outline btn-sm" onclick="abrirModalAgenda('${agDiaSel}','${h}')">+ Agendar</button></div>`;
   }).join('');
 }
+let agClienteTravadoId = '', agPermitirMesmoTelefone = false;
+
+function formatarEnderecoCompletoCli(c) {
+  if (!c) return '';
+  const endCid = [c.endereco, c.cidade].filter(Boolean).join(', ');
+  if (c.estado) return endCid ? `${endCid} - ${c.estado}` : c.estado;
+  return endCid;
+}
+
+function normalizarComparacaoEndereco(s) {
+  return normText(s).replace(/[^a-z0-9]/g, '');
+}
+
+function parsearEnderecoAgenda(raw) {
+  let texto = String(raw || '').trim();
+  if (!texto) return { endereco: '', cidade: '', estado: '' };
+
+  let estado = '';
+  const matchUf = texto.match(/(?:,|\s+-\s+|\s*\/\s*|\s+)([A-Za-z]{2})$/);
+  if (matchUf) {
+    const ufCand = matchUf[1].toUpperCase();
+    if (NOME_ESTADO_POR_UF[ufCand]) {
+      estado = ufCand;
+      texto = texto.slice(0, matchUf.index).trim().replace(/[,\-\/\s]+$/, '').trim();
+    }
+  }
+
+  let cidade = '';
+  let endereco = texto;
+  const naoEhCidade = /^(rua|r\.|av|av\.|avenida|travessa|estrada|rod|rodovia|alameda|bairro|centro|sala|loja|apt|ap|casa|fundos|bloco|brasil)\b/i;
+
+  const partesVirgula = texto.split(',').map(p => p.trim()).filter(Boolean);
+  if (partesVirgula.length >= 2) {
+    const ultima = partesVirgula[partesVirgula.length - 1];
+    if (!/\d/.test(ultima) && !naoEhCidade.test(ultima)) {
+      cidade = titleCaseBr(ultima);
+      endereco = partesVirgula.slice(0, -1).join(', ');
+    } else if (ultima.includes(' - ')) {
+      const sub = ultima.split(' - ').map(s => s.trim()).filter(Boolean);
+      const ultSub = sub[sub.length - 1];
+      if (ultSub && !/\d/.test(ultSub) && !naoEhCidade.test(ultSub)) {
+        const ehCidConhecida = clientes.some(c => c.cidade && normText(c.cidade) === normText(ultSub)) || !!ALIAS_CIDADES_MAPA[normText(ultSub)];
+        if (ehCidConhecida) {
+          cidade = titleCaseBr(ultSub);
+          const restoUlt = sub.slice(0, -1).join(' - ');
+          endereco = [...partesVirgula.slice(0, -1), restoUlt].filter(Boolean).join(', ');
+        }
+      }
+    }
+  } else if (partesVirgula.length === 1) {
+    const unica = partesVirgula[0];
+    if (!/\d/.test(unica) && !naoEhCidade.test(unica)) {
+      const ehCidConhecida = clientes.some(c => c.cidade && normText(c.cidade) === normText(unica)) || !!ALIAS_CIDADES_MAPA[normText(unica)] || !!estado;
+      if (ehCidConhecida) {
+        cidade = titleCaseBr(unica);
+        endereco = '';
+      }
+    } else if (unica.includes(' - ')) {
+      const sub = unica.split(' - ').map(s => s.trim()).filter(Boolean);
+      const ultSub = sub[sub.length - 1];
+      if (ultSub && !/\d/.test(ultSub) && !naoEhCidade.test(ultSub)) {
+        const ehCidConhecida = clientes.some(c => c.cidade && normText(c.cidade) === normText(ultSub)) || !!ALIAS_CIDADES_MAPA[normText(ultSub)];
+        if (ehCidConhecida) {
+          cidade = titleCaseBr(ultSub);
+          endereco = sub.slice(0, -1).join(' - ');
+        }
+      }
+    }
+  }
+
+  return { endereco: endereco.trim(), cidade, estado };
+}
+
 function abrirModalAgenda(data, hora) {
-  document.getElementById('ag-modal-title').textContent = 'Agendar Cliente'; document.getElementById('ag-edit-id').value = ''; document.getElementById('ag-cli-id').value = ''; document.getElementById('ag-espera-id').value = '';
-  document.getElementById('ag-data').value = data || agDiaSel; document.getElementById('ag-hora').value = hora || '09:00';
-  document.getElementById('ag-cli-busca').value = ''; document.getElementById('ag-cli-resultados').classList.remove('open');
-  document.getElementById('ag-cli-nome').value = ''; document.getElementById('ag-cli-tel').value = ''; document.getElementById('ag-cli-end').value = '';
-  document.getElementById('ag-obs').value = ''; document.getElementById('ag-servico').value = 'Afiação de Tesouras'; document.getElementById('ag-status').value = 'Agendado';
+  document.getElementById('ag-modal-title').textContent = 'Agendar Cliente';
+  document.getElementById('ag-edit-id').value = '';
+  document.getElementById('ag-cli-id').value = '';
+  document.getElementById('ag-espera-id').value = '';
+  agClienteTravadoId = '';
+  agPermitirMesmoTelefone = false;
+  document.getElementById('ag-data').value = data || agDiaSel;
+  document.getElementById('ag-hora').value = hora || '09:00';
+  document.getElementById('ag-cli-busca').value = '';
+  document.getElementById('ag-cli-resultados').classList.remove('open');
+  document.getElementById('ag-cli-nome').value = '';
+  document.getElementById('ag-cli-tel').value = '';
+  document.getElementById('ag-cli-end').value = '';
+  document.getElementById('ag-obs').value = '';
+  document.getElementById('ag-servico').value = 'Afiação de Tesouras';
+  document.getElementById('ag-status').value = 'Agendado';
+  verificarClienteExistenteAgenda();
   document.getElementById('agenda-modal').classList.add('open');
 }
+
 function editarAgenda(id) {
   const a = agenda.find(i => i.id === id); if (!a) return;
-  abrirModalAgenda(a.data, a.hora); document.getElementById('ag-modal-title').textContent = 'Editar Agendamento';
-  document.getElementById('ag-edit-id').value = a.id; document.getElementById('ag-cli-id').value = a.clienteId || '';
-  document.getElementById('ag-cli-nome').value = a.clienteNome || ''; document.getElementById('ag-cli-tel').value = a.telefone || '';
-  document.getElementById('ag-cli-end').value = a.endereco || ''; document.getElementById('ag-obs').value = a.observacao || '';
-  document.getElementById('ag-servico').value = a.servico || 'Afiação de Tesouras'; document.getElementById('ag-status').value = a.status || 'Agendado';
+  abrirModalAgenda(a.data, a.hora);
+  document.getElementById('ag-modal-title').textContent = 'Editar Agendamento';
+  document.getElementById('ag-edit-id').value = a.id;
+  const cliTrav = a.clienteId ? clientes.find(c => c.id === a.clienteId) : null;
+  agClienteTravadoId = cliTrav ? cliTrav.id : '';
+  document.getElementById('ag-cli-id').value = cliTrav ? cliTrav.id : '';
+  document.getElementById('ag-cli-nome').value = a.clienteNome || '';
+  document.getElementById('ag-cli-tel').value = a.telefone || '';
+  document.getElementById('ag-cli-end').value = a.endereco || '';
+  document.getElementById('ag-obs').value = a.observacao || '';
+  document.getElementById('ag-servico').value = a.servico || 'Afiação de Tesouras';
+  document.getElementById('ag-status').value = a.status || 'Agendado';
+  verificarClienteExistenteAgenda();
 }
+
 function fecharModalAgenda() { document.getElementById('agenda-modal').classList.remove('open'); }
-function usarTermoBuscaAgenda() { document.getElementById('ag-cli-nome').value = document.getElementById('ag-cli-busca').value.trim(); document.getElementById('ag-cli-resultados').classList.remove('open'); }
+
+function usarTermoBuscaAgenda() {
+  const qRaw = document.getElementById('ag-cli-busca').value.trim();
+  const digits = onlyDigits(qRaw);
+  document.getElementById('ag-cli-resultados').classList.remove('open');
+  document.getElementById('ag-cli-id').value = '';
+  agClienteTravadoId = '';
+  agPermitirMesmoTelefone = false;
+  const pareceTel = qRaw.includes('(') || qRaw.startsWith('+') || (digits.length >= 10 && digits.length <= 13);
+  if (pareceTel) {
+    document.getElementById('ag-cli-tel').value = qRaw;
+    document.getElementById('ag-cli-nome').focus();
+  } else {
+    document.getElementById('ag-cli-nome').value = qRaw;
+  }
+  document.getElementById('ag-cli-busca').value = '';
+  verificarClienteExistenteAgenda();
+}
+
 function buscarClientesAgenda() {
   const qRaw = document.getElementById('ag-cli-busca').value.trim(), box = document.getElementById('ag-cli-resultados');
   if (!qRaw) { box.classList.remove('open'); box.innerHTML = ''; return; }
@@ -2503,14 +2616,178 @@ function buscarClientesAgenda() {
     : enc.map(c => `<div class="cli-result-item" onclick="selecionarClienteAgenda('${c.id}')"><span class="cli-result-name">${escapeHtml(c.nome)||'(Sem nome)'}</span><span class="cli-result-meta">${escapeHtml([c.cpfCnpj,c.telefone,c.instagram,c.cidade,c.estado].filter(Boolean).join(' • '))}</span></div>`).join('');
   box.classList.add('open');
 }
+
 function selecionarClienteAgenda(id) {
   const c = clientes.find(i => i.id === id); if (!c) return;
-  document.getElementById('ag-cli-id').value = c.id; document.getElementById('ag-cli-nome').value = c.nome || '';
-  document.getElementById('ag-cli-tel').value = c.telefone || ''; document.getElementById('ag-cli-end').value = [c.endereco, c.cidade, c.estado].filter(Boolean).join(', ');
-  document.getElementById('ag-cli-busca').value = ''; document.getElementById('ag-cli-resultados').classList.remove('open');
+  agClienteTravadoId = c.id;
+  agPermitirMesmoTelefone = false;
+  document.getElementById('ag-cli-id').value = c.id;
+  document.getElementById('ag-cli-nome').value = c.nome || '';
+  document.getElementById('ag-cli-tel').value = c.telefone || '';
+  document.getElementById('ag-cli-end').value = formatarEnderecoCompletoCli(c);
+  document.getElementById('ag-cli-busca').value = '';
+  document.getElementById('ag-cli-resultados').classList.remove('open');
+  verificarClienteExistenteAgenda();
 }
+
+function limparClienteDaAgenda() {
+  ['ag-cli-id','ag-cli-busca','ag-cli-nome','ag-cli-tel','ag-cli-end'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  agClienteTravadoId = '';
+  agPermitirMesmoTelefone = false;
+  document.getElementById('ag-cli-resultados').classList.remove('open');
+  verificarClienteExistenteAgenda();
+}
+
+function onAgTelefoneInput() {
+  agPermitirMesmoTelefone = false;
+  verificarClienteExistenteAgenda();
+}
+
+function permitirMesmoTelefoneAgenda() {
+  agPermitirMesmoTelefone = true;
+  verificarClienteExistenteAgenda();
+}
+
+function abrirFichaDaAgenda(cliId) {
+  fecharModalAgenda();
+  abrirFichaCliente(cliId);
+}
+
+function verificarClienteExistenteAgenda() {
+  const box = document.getElementById('ag-cli-status-box');
+  if (!box) return;
+  const nome = document.getElementById('ag-cli-nome').value.trim();
+  const tel = document.getElementById('ag-cli-tel').value.trim();
+  const end = document.getElementById('ag-cli-end').value.trim();
+
+  const travado = agClienteTravadoId ? clientes.find(c => c.id === agClienteTravadoId) : null;
+  if (!travado) agClienteTravadoId = '';
+  const temTelValido = !!normalizarTelefoneChave(tel);
+
+  if (!travado && !nome && !temTelValido) {
+    document.getElementById('ag-cli-id').value = '';
+    box.className = 'cli-status-banner';
+    box.innerHTML = '';
+    return;
+  }
+
+  const matchObj = travado ? { cliente: travado, motivo: '' } : encontrarClienteCorrespondenteDetalhado(nome, '', tel, agPermitirMesmoTelefone);
+  const match = matchObj?.cliente || null;
+
+  if (match) {
+    document.getElementById('ag-cli-id').value = match.id;
+    const endCadStr = formatarEnderecoCompletoCli(match);
+    const alterados = [];
+    if (nome !== '' && nome !== String(match.nome || '').trim()) alterados.push('Nome');
+    if (tel !== '' && normalizarTelefoneChave(tel) !== normalizarTelefoneChave(match.telefone) && tel !== String(match.telefone || '').trim()) alterados.push('Telefone');
+    if (end !== '' && normalizarComparacaoEndereco(end) !== normalizarComparacaoEndereco(endCadStr)) alterados.push('Endereço');
+
+    const faltaNaAg = (nome === '' && String(match.nome || '').trim() !== '') ||
+      (tel === '' && String(match.telefone || '').trim() !== '') ||
+      (end === '' && endCadStr !== '');
+
+    const mkAtualizar = document.getElementById('ag-atualizar-cli-check')?.checked || false;
+    const motivoTxt = (!travado && matchObj?.motivo) ? ` <span style="font-weight:400;">(mesmo ${matchObj.motivo})</span>` : '';
+
+    let infoHtml = `<div>✅ <strong>Cliente já cadastrado${motivoTxt}:</strong> ${escapeHtml(match.nome || match.telefone || 'Sem nome')}${match.cidade ? ` (${escapeHtml(match.cidade)})` : ''}`;
+    if (alterados.length) infoHtml += `<div style="font-size:0.8rem; margin-top:2px;">• Novos/alterados: <strong>${escapeHtml(alterados.join(', '))}</strong></div>`;
+    infoHtml += `</div>`;
+
+    const acoes = [`<button type="button" class="btn btn-outline btn-sm" onclick="abrirFichaDaAgenda('${match.id}')" title="Abrir Ficha do Cliente">👤 Ficha</button>`];
+    if (faltaNaAg) acoes.push(`<button type="button" class="btn btn-success btn-sm" onclick="selecionarClienteAgenda('${match.id}')">⚡ Puxar dados</button>`);
+    if (alterados.length) {
+      acoes.push(`<label class="cli-save-check" style="color:var(--success);"><input type="checkbox" id="ag-atualizar-cli-check" ${mkAtualizar ? 'checked' : ''} />Atualizar ao salvar</label>`);
+      acoes.push(`<button type="button" class="btn btn-primary btn-sm" onclick="atualizarClienteDaAgenda()">🔄 Atualizar cadastro</button>`);
+    }
+    if (!travado && matchObj?.motivo === 'Telefone') {
+      acoes.push(`<button type="button" class="btn btn-outline btn-sm" onclick="permitirMesmoTelefoneAgenda()" title="Use se for outro profissional usando o mesmo telefone">🆕 Outra pessoa</button>`);
+    }
+
+    box.className = 'cli-status-banner found';
+    box.innerHTML = `${infoHtml}<div class="btn-group">${acoes.join('')}</div>`;
+  } else {
+    const mk = document.getElementById('ag-salvar-novo-cli')?.checked || false;
+    document.getElementById('ag-cli-id').value = '';
+    box.className = 'cli-status-banner new';
+    box.innerHTML = `<div>🆕 <strong>Cliente ainda não cadastrado.</strong></div><div class="btn-group"><label class="cli-save-check"><input type="checkbox" id="ag-salvar-novo-cli" ${mk ? 'checked' : ''} />Salvar ao agendar</label><button type="button" class="btn btn-primary btn-sm" onclick="salvarClienteDaAgenda()">💾 Salvar agora</button></div>`;
+  }
+}
+
+function atualizarClienteDaAgenda(silencioso = false) {
+  if (!currentUser) return false;
+  const cliId = document.getElementById('ag-cli-id').value || agClienteTravadoId;
+  const cli = cliId ? clientes.find(c => c.id === cliId) : null;
+  if (!cli) { if (!silencioso) showToast('Nenhum cliente selecionado para atualizar.', 'error'); return false; }
+
+  const dadosAtualizados = { ...cli };
+  const nome = document.getElementById('ag-cli-nome').value.trim();
+  const tel = document.getElementById('ag-cli-tel').value.trim();
+  const end = document.getElementById('ag-cli-end').value.trim();
+  let mudou = false;
+
+  if (nome && nome !== String(cli.nome || '').trim()) { dadosAtualizados.nome = nome; mudou = true; }
+  if (tel && tel !== String(cli.telefone || '').trim()) { dadosAtualizados.telefone = tel; mudou = true; }
+  if (end && normalizarComparacaoEndereco(end) !== normalizarComparacaoEndereco(formatarEnderecoCompletoCli(cli))) {
+    const p = parsearEnderecoAgenda(end);
+    if (p.endereco && p.endereco !== String(cli.endereco || '').trim()) { dadosAtualizados.endereco = p.endereco; mudou = true; }
+    if (p.cidade && p.cidade !== String(cli.cidade || '').trim()) { dadosAtualizados.cidade = p.cidade; mudou = true; }
+    if (p.estado && p.estado !== String(cli.estado || '').trim().toUpperCase()) { dadosAtualizados.estado = p.estado; mudou = true; }
+  }
+
+  if (!mudou) { if (!silencioso) showToast('Nenhuma informação nova para atualizar.', 'warn'); return false; }
+  if (dadosAtualizados.endereco !== cli.endereco || normText(dadosAtualizados.cidade) !== normText(cli.cidade)) {
+    delete dadosAtualizados.lat; delete dadosAtualizados.lng;
+  }
+
+  userRef().collection('clientes').doc(cli.id).set(dadosAtualizados).catch(() => showToast('Erro ao atualizar cliente.', 'error'));
+  const idx = clientes.findIndex(c => c.id === cli.id);
+  if (idx !== -1) clientes[idx] = dadosAtualizados;
+
+  if (!silencioso) {
+    showToast(navigator.onLine ? `Cadastro de ${dadosAtualizados.nome || 'cliente'} atualizado!` : 'Atualização salva no aparelho!', navigator.onLine ? 'success' : 'warn');
+    verificarClienteExistenteAgenda();
+    renderClientes();
+  }
+  return true;
+}
+
+function salvarClienteDaAgenda(silencioso = false) {
+  if (!currentUser) return null;
+  const nome = document.getElementById('ag-cli-nome').value.trim();
+  const telefone = document.getElementById('ag-cli-tel').value.trim();
+  const end = document.getElementById('ag-cli-end').value.trim();
+  if (!nome && !telefone && !end) {
+    if (!silencioso) showToast('Preencha nome, telefone ou endereço antes de salvar.', 'error');
+    return null;
+  }
+  const p = parsearEnderecoAgenda(end);
+  const id = uid();
+  const novoCli = {
+    id, nome, cpfCnpj: '', telefone, instagram: '', instagramPessoal: '',
+    endereco: p.endereco, cidade: p.cidade, estado: p.estado, criadoEm: Date.now()
+  };
+  userRef().collection('clientes').doc(id).set(novoCli).catch(() => {});
+  clientes.unshift(novoCli);
+  agClienteTravadoId = id;
+  agPermitirMesmoTelefone = false;
+  document.getElementById('ag-cli-id').value = id;
+
+  if (!silencioso) {
+    showToast(navigator.onLine ? 'Cliente salvo no cadastro!' : 'Salvo no aparelho!', navigator.onLine ? 'success' : 'warn');
+    verificarClienteExistenteAgenda();
+    renderClientes();
+  }
+  return id;
+}
+
 function handleSaveAgenda(e) {
   e.preventDefault(); if (!currentUser) return;
+  if (document.getElementById('ag-salvar-novo-cli')?.checked && !document.getElementById('ag-cli-id').value) salvarClienteDaAgenda(true);
+  else if (document.getElementById('ag-atualizar-cli-check')?.checked && document.getElementById('ag-cli-id').value) atualizarClienteDaAgenda(true);
+
   const editId = document.getElementById('ag-edit-id').value, id = editId || uid(), ex = editId ? agenda.find(a => a.id === editId) : null;
   const dados = {
     id, data: document.getElementById('ag-data').value, hora: document.getElementById('ag-hora').value,
@@ -2752,12 +3029,14 @@ function agendarDaEspera(id) {
   switchTab('agenda');
   abrirModalAgenda(agDiaSel, '09:00');
   document.getElementById('ag-espera-id').value = x.id;
-  document.getElementById('ag-cli-id').value = cli?.id || x.clienteId || '';
+  agClienteTravadoId = cli ? cli.id : '';
+  document.getElementById('ag-cli-id').value = cli?.id || '';
   document.getElementById('ag-cli-nome').value = x.clienteNome || '';
   document.getElementById('ag-cli-tel').value = x.telefone || cli?.telefone || '';
-  document.getElementById('ag-cli-end').value = cli ? [cli.endereco, cli.cidade, cli.estado].filter(Boolean).join(', ') : [x.cidade, x.estado].filter(Boolean).join(' - ');
+  document.getElementById('ag-cli-end').value = cli ? formatarEnderecoCompletoCli(cli) : [x.cidade, x.estado].filter(Boolean).join(' - ');
   document.getElementById('ag-servico').value = x.servico || 'Afiação de Tesouras';
   document.getElementById('ag-obs').value = x.observacao || '';
+  verificarClienteExistenteAgenda();
   showToast('Escolha o dia/horário e salve — ele sairá da espera sozinho!');
 }
 

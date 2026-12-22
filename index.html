@@ -696,15 +696,19 @@
       </div>
       <div class="cli-search-wrapper">
         <label for="ag-cli-busca" style="display:block; margin-bottom:0.32rem;">Buscar Cliente Cadastrado (Opcional)</label>
-        <input type="text" id="ag-cli-busca" placeholder="🔍 Digite Nome, CPF/CNPJ, Telefone ou @..." autocomplete="off" oninput="buscarClientesAgenda()" onfocus="buscarClientesAgenda()" />
+        <div class="cli-search-row">
+          <input type="text" id="ag-cli-busca" placeholder="🔍 Digite Nome, CPF/CNPJ, Telefone ou @..." autocomplete="off" oninput="buscarClientesAgenda()" onfocus="buscarClientesAgenda()" />
+          <button type="button" class="btn btn-outline btn-sm" onclick="limparClienteDaAgenda()">Limpar</button>
+        </div>
         <div id="ag-cli-resultados" class="cli-search-results"></div>
       </div>
-      <div class="form-group" style="margin-bottom:0.85rem;"><label for="ag-cli-nome">Nome do Cliente / Barbearia</label><input type="text" id="ag-cli-nome" required placeholder="Ex: João - Chico Barbearia" /></div>
+      <div class="form-group" style="margin-bottom:0.85rem;"><label for="ag-cli-nome">Nome do Cliente / Barbearia</label><input type="text" id="ag-cli-nome" required placeholder="Ex: João - Chico Barbearia" oninput="verificarClienteExistenteAgenda()" /></div>
       <div class="grid-2" style="margin-bottom:0.85rem;">
-        <div class="form-group"><label for="ag-cli-tel">Telefone</label><input type="text" id="ag-cli-tel" placeholder="(00) 00000-0000" /></div>
+        <div class="form-group"><label for="ag-cli-tel">Telefone</label><input type="text" id="ag-cli-tel" placeholder="(00) 00000-0000" oninput="onAgTelefoneInput()" /></div>
         <div class="form-group"><label for="ag-servico">Serviço / Venda</label><select id="ag-servico"><option value="Afiação de Tesouras">Afiação de Tesouras</option><option value="Vendas de Tesouras">Vendas de Tesouras</option><option value="Afiação + Venda">Afiação + Venda</option></select></div>
       </div>
-      <div class="form-group" style="margin-bottom:0.85rem;"><label for="ag-cli-end">Endereço / Cidade</label><input type="text" id="ag-cli-end" placeholder="Rua, nº, bairro, cidade" /></div>
+      <div class="form-group" style="margin-bottom:0.65rem;"><label for="ag-cli-end">Endereço / Cidade</label><input type="text" id="ag-cli-end" placeholder="Rua, nº, bairro, cidade - UF" oninput="verificarClienteExistenteAgenda()" /></div>
+      <div id="ag-cli-status-box" class="cli-status-banner" style="margin-bottom:0.85rem;"></div>
       <div class="grid-2" style="margin-bottom:1rem;">
         <div class="form-group"><label for="ag-obs">Observação</label><input type="text" id="ag-obs" placeholder="Ex: Levar 3 tesouras..." /></div>
         <div class="form-group"><label for="ag-status">Status</label><select id="ag-status"><option value="Agendado">Agendado</option><option value="Atendido">Atendido</option><option value="Cancelado">Cancelado</option></select></div>
