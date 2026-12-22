@@ -62,12 +62,12 @@
         </div>
       </div>
       <nav class="nav-tabs">
-        <button class="nav-btn active" data-tab="os" onclick="switchTab('os')">🛠️ Ordens de Serviço</button>
+        <button class="nav-btn active" data-tab="clientes" onclick="switchTab('clientes')">👥 Clientes</button>
         <button class="nav-btn" data-tab="agenda" onclick="switchTab('agenda')">📅 Agenda</button>
+        <button class="nav-btn" data-tab="os" onclick="switchTab('os')">🛠️ Ordens de Serviço</button>
         <button class="nav-btn" data-tab="espera" onclick="switchTab('espera')">⏳ Espera <span id="nav-espera-badge" class="nav-badge" style="display:none;">0</span></button>
-        <button class="nav-btn" data-tab="mapa" onclick="switchTab('mapa')">🗺️ Mapa</button>
         <button class="nav-btn" data-tab="gastos" onclick="switchTab('gastos')">💸 Gastos</button>
-        <button class="nav-btn" data-tab="clientes" onclick="switchTab('clientes')">👥 Clientes</button>
+        <button class="nav-btn" data-tab="mapa" onclick="switchTab('mapa')">🗺️ Mapa</button>
         <button class="nav-btn" data-tab="relatorios" onclick="switchTab('relatorios')">📈 Relatórios</button>
         <button class="nav-btn" data-tab="config" onclick="switchTab('config')">⚙️ Config / Backup</button>
         <button class="nav-btn" data-tab="ajuda" onclick="switchTab('ajuda')">❓ Como Usar</button>
@@ -77,7 +77,7 @@
 
   <main>
     <!-- ================= ABA ORDENS DE SERVIÇO ================= -->
-    <section id="tab-os" class="tab-section active">
+    <section id="tab-os" class="tab-section">
       <div class="card">
         <div class="card-header">
           <div><h2 class="card-title" id="os-form-title">Emitir Nova Ordem de Serviço</h2><span class="card-subtitle">Escolha Afiação ou Vendas de Tesouras, valores e registre sua OS</span></div>
@@ -491,7 +491,7 @@
     </section>
 
     <!-- ================= ABA CLIENTES ================= -->
-    <section id="tab-clientes" class="tab-section">
+    <section id="tab-clientes" class="tab-section active">
       <div class="card">
         <div class="card-header">
           <div><h2 class="card-title" id="cli-form-title">Cadastrar Cliente</h2><span class="card-subtitle">Digite um CNPJ para preencher tudo sozinho, ou preencha manualmente</span></div>
