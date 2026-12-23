@@ -935,8 +935,15 @@
     </div>
     <div id="bulk-etapa-input" style="overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:0.75rem;">
       <div class="form-group">
-        <label for="bulk-texto-anotacoes">Cole suas anotações, tabela ou linhas do extrato aqui:</label>
-        <textarea id="bulk-texto-anotacoes" style="min-height:160px; font-size:0.9rem;" placeholder="Exemplo:&#10;Felipe Rodrigues | CNPJ 28.256.151/0001-24&#10;Cleber Heisser Lopes | CPF 026.027.750-96&#10;Euclides Schuwartz CPF 296.698.710-34 tel 51999998888 Porto Alegre"></textarea>
+        <label for="bulk-modo-analise">Como tratar os clientes deste texto?</label>
+        <select id="bulk-modo-analise">
+          <option value="auto">Automático (Atualiza existentes + Cadastra novos — com trava de CPF/CNPJ)</option>
+          <option value="todos_novos">São clientes NOVOS (não tenta juntar por nome; só avisa se CPF/CNPJ/Tel já existir)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="bulk-texto-anotacoes">Cole suas anotações, tabela ou linhas do extrato aqui (deixe 1 linha em branco entre clientes):</label>
+        <textarea id="bulk-texto-anotacoes" style="min-height:160px; font-size:0.9rem;" placeholder="Exemplo:&#10;Mateus Gomes&#10;@omateus_gomes&#10;CPF 041.875.230-30&#10;&#10;Barbearia West - Av. 20 de Setembro, 1516 - @barbearia.west:&#10;1. Maicon Santos - @maicon_barber - CPF 111.222.333-44"></textarea>
       </div>
       <div class="btn-group" style="justify-content:flex-end;">
         <button type="button" class="btn btn-outline" onclick="fecharModalBulkIa()">Cancelar</button>

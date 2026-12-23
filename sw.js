@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sistema-os-offline-v39';
+const CACHE_NAME = 'sistema-os-offline-v40';
 
 const LOCAL_ASSETS = [
   './',

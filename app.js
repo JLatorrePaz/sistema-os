@@ -5680,6 +5680,18 @@ function navegarEsteira(delta) { if (!campanhaFila.length) return; campanhaIndex
 function fecharPausaCampanha() { document.getElementById('camp-pause-box').style.display = 'none'; }
 
 // ================= ATUALIZAÇÃO DE CADASTROS COM IA (BULK + NOVOS) =================
+function encontrarClientePorInstaPessoalBulk(igPessoalRaw) {
+  const handlesNovo = extrairListaInstagram('', igPessoalRaw).map(x => x.handle.toLowerCase());
+  if (!handlesNovo.length) return null;
+  for (const c of clientes) {
+    const handlesCliPessoal = extrairListaInstagram('', c.instagramPessoal).map(x => x.handle.toLowerCase());
+    if (handlesCliPessoal.some(h => handlesNovo.includes(h))) {
+      return { cliente: c, motivo: 'Insta Pessoal' };
+    }
+  }
+  return null;
+}
+
 function encontrarClientePorNomeBulk(nomeRaw, cpfDig, cnpjDig) {
   const nomeN = normText(nomeRaw);
   if (nomeN.length < 3) return null;
@@ -5728,14 +5740,36 @@ function encontrarClientePorNomeBulk(nomeRaw, cpfDig, cnpjDig) {
 
 function abrirModalBulkIa() {
   document.getElementById('bulk-texto-anotacoes').value = '';
+  const selModo = document.getElementById('bulk-modo-analise');
+  if (selModo) selModo.value = 'auto';
   document.getElementById('bulk-etapa-input').style.display = 'flex';
   document.getElementById('bulk-etapa-revisao').style.display = 'none';
   bulkIaAlteracoes = []; document.getElementById('bulk-ia-modal').classList.add('open');
 }
 function fecharModalBulkIa() { document.getElementById('bulk-ia-modal').classList.remove('open'); }
 function voltarParaInputBulkIa() { document.getElementById('bulk-etapa-revisao').style.display = 'none'; document.getElementById('bulk-etapa-input').style.display = 'flex'; }
+
 function toggleTodosBulkIa(checked) {
-  document.querySelectorAll('.bulk-item-check').forEach(ch => { ch.checked = !!checked; });
+  bulkIaAlteracoes.forEach(item => {
+    if (item.modo === 'novo' || (item.encontrado && item.mudancas.length > 0)) {
+      item.checked = !!checked;
+    }
+  });
+  document.querySelectorAll('.bulk-item-check').forEach(ch => {
+    if (!ch.disabled) ch.checked = !!checked;
+  });
+}
+
+function onBulkItemCheckChange(idx, checked) {
+  if (bulkIaAlteracoes[idx]) bulkIaAlteracoes[idx].checked = !!checked;
+}
+
+function toggleModoBulkIa(idx) {
+  const item = bulkIaAlteracoes[idx];
+  if (!item || !item.encontrado) return;
+  item.modo = item.modo === 'novo' ? 'atualizar' : 'novo';
+  item.checked = item.modo === 'novo' ? true : (!item.conflito && item.mudancas.length > 0);
+  renderTabelaRevisaoBulkIa();
 }
 
 async function processarAnotacoesBulkIa() {
@@ -5744,23 +5778,30 @@ async function processarAnotacoesBulkIa() {
   const key = (empresa.geminiKey || '').trim();
   if (!key) { showToast('Configure sua chave Gemini na aba Config para usar a IA.', 'warn'); return; }
   if (!navigator.onLine) { showToast('Sem internet para processar com a IA.', 'error'); return; }
-  const btn = document.getElementById('bulk-btn-processar'); btn.disabled = true; btn.textContent = '✨ Extraindo dados com IA...';
-  const promptIa = `Você é um extrator de dados cadastrais para uma empresa de Afiação de Tesouras.
-Recebi anotações brutas, tabelas copiadas ou linhas de extrato bancário PIX contendo atualizações ou novos clientes.
-Para CADA cliente encontrado no texto, extraia os dados em JSON.
+
+  const modoAnalise = document.getElementById('bulk-modo-analise')?.value || 'auto';
+  const btn = document.getElementById('bulk-btn-processar');
+  btn.disabled = true; btn.textContent = '✨ Extraindo dados com IA...';
+
+  const promptIa = `Você é um extrator de dados cadastrais para uma empresa de Afiação de Tesouras (atende barbearias, salões e pet shops no Brasil).
+Recebi anotações brutas, mensagens do WhatsApp, tabelas ou linhas de extrato bancário PIX contendo até dezenas de clientes.
+Extraia CADA cliente em um objeto separado do array JSON.
 REGRAS:
-1. Separe documentos pelo tamanho: 11 dígitos vai em "cpf"; 14 dígitos vai em "cnpj". Se a mesma pessoa citar os dois (ex: CPF e CNPJ), preencha ambos.
-2. Extraia os campos citados: "nome", "cpf", "cnpj", "telefone", "instagram", "instagramPessoal", "endereco", "cidade", "estado" (UF maiúscula).
-3. Se o texto for tabela ou extrato bancário, IGNORE textos explicativos ou operacionais como "Cadastrado só com o CNPJ...", "sem CPF", "RECEBIMENTO PIX", "PIX_CRED", datas de pagamento e valores em R$. Pegue apenas os dados cadastrais reais do cliente.
-4. Em "instagram", coloque o perfil de trabalho/salão (se houver só um sem especificar, use este). Em "instagramPessoal", coloque o perfil pessoal se houver.
-5. Formate "cidade" em Title Case. Se um campo não foi citado, deixe "". NÃO invente dados.
-6. Retorne ESTRITAMENTE um array JSON puro:
+1. Separe cada pessoa/empresa corretamente (linhas em branco ou novos CPFs indicam novo cliente). NUNCA junte dois CPFs diferentes no mesmo objeto!
+2. Se houver um cabeçalho compartilhado no topo de uma lista (ex: "Barbearia West - Av. 20 de Setembro, 1516 - @barbearia.west:" seguido de "1. Mateus...", "2. Maicon..."), repita o endereço, cidade, UF e o @ da empresa (em "instagram") para cada profissional listado abaixo, mantendo nome, CPF, telefone e @ pessoal ("instagramPessoal") individuais.
+3. Separe documentos pelo tamanho: 11 dígitos vai em "cpf"; 14 dígitos vai em "cnpj". Se a mesma pessoa citar os dois, preencha ambos.
+4. Extraia: "nome", "cpf", "cnpj", "telefone", "instagram" (perfil de trabalho/salão; se houver só 1 sem especificar, use este), "instagramPessoal" (perfil pessoal da pessoa, se houver), "endereco", "cidade" (em Title Case), "estado" (UF maiúscula).
+5. Se o texto for tabela ou extrato bancário, IGNORE textos explicativos ou operacionais como "Cadastrado só com o CNPJ...", "sem CPF", "RECEBIMENTO PIX", "PIX_CRED", datas de pagamento e valores em R$.
+6. Se um campo não foi citado, deixe "". NÃO invente dados.
+7. Retorne ESTRITAMENTE um array JSON puro (sem markdown):
 [{"nome":"","cpf":"","cnpj":"","instagram":"","instagramPessoal":"","telefone":"","endereco":"","cidade":"","estado":""}]
 
 TEXTO:
 ${texto}`;
   try {
-    const resp = await chamarApiGemini(key, promptIa, false, false);
+    const resp = typeof chamarApiGeminiComPdf === 'function'
+      ? await chamarApiGeminiComPdf(key, promptIa, '')
+      : await chamarApiGemini(key, promptIa, false, false);
     const matchJson = resp.texto.replace(/^```json\s*/i, '').replace(/```$/i, '').trim().match(/\[[\s\S]*\]/);
     if (!matchJson) throw new Error('A IA não conseguiu identificar dados de clientes no texto informado.');
     const extraidos = JSON.parse(matchJson[0]);
@@ -5786,9 +5827,22 @@ ${texto}`;
       const nomeStr = String(item.nome || '').trim();
       if (!cpfDig && !cnpjDig && !normalizarTelefoneChave(telStr) && nomeStr.length < 3) return;
 
+      const camposNovos = [];
+      camposLista.forEach(campo => {
+        let val = String(item[campo] || '').trim(); if (!val) return;
+        if (campo === 'cidade') val = titleCaseBr(val);
+        if (campo === 'estado') val = val.toUpperCase();
+        camposNovos.push({ campo, para: val });
+      });
+
       let matchObj = encontrarClienteCorrespondenteDetalhado('', cpfRaw, telStr, false, cnpjRaw);
-      if (!matchObj && nomeStr.length >= 3) {
-        matchObj = encontrarClientePorNomeBulk(nomeStr, cpfDig, cnpjDig);
+      if (!matchObj && modoAnalise !== 'todos_novos') {
+        if (item.instagramPessoal) {
+          matchObj = encontrarClientePorInstaPessoalBulk(item.instagramPessoal);
+        }
+        if (!matchObj && nomeStr.length >= 3) {
+          matchObj = encontrarClientePorNomeBulk(nomeStr, cpfDig, cnpjDig);
+        }
       }
 
       if (matchObj?.cliente) {
@@ -5796,7 +5850,7 @@ ${texto}`;
         const cliCpf = getClienteCpf(cli), cliCnpj = getClienteCnpj(cli);
         const cCpfDig = normalizarCpfCnpjChave(cliCpf), cCnpjDig = normalizarCpfCnpjChave(cliCnpj);
         const porNome = matchObj.motivo.startsWith('Nome');
-        const conflito = porNome && ((cpfDig && cCpfDig && cpfDig !== cCpfDig) || (cnpjDig && cCnpjDig && cnpjDig !== cCnpjDig));
+        const conflito = porNome && ((cpfDig && cCpfDig && cpfDig !== cCpfDig) || (cnpjDig && cCnpjDig && cCnpjDig !== cnpjDig));
 
         const mudancas = [];
         camposLista.forEach(campo => {
@@ -5821,35 +5875,31 @@ ${texto}`;
           if (!igual) mudancas.push({ campo, de: valAntigo, para: valNovo });
         });
 
+        const modoInicial = (conflito || modoAnalise === 'todos_novos') ? 'novo' : 'atualizar';
         bulkIaAlteracoes.push({
           encontrado: true,
-          novo: false,
+          modo: modoInicial,
           matchVia: matchObj.motivo,
           conflito,
-          checked: !conflito && mudancas.length > 0,
+          checked: modoInicial === 'novo' ? true : (mudancas.length > 0),
           cliente: cli,
           cpf: cpfRaw,
           cnpj: cnpjRaw,
           mudancas,
+          camposNovos,
           dadosNovos: item
         });
       } else {
-        const camposPreenchidos = [];
-        camposLista.forEach(campo => {
-          let val = String(item[campo] || '').trim(); if (!val) return;
-          if (campo === 'cidade') val = titleCaseBr(val);
-          if (campo === 'estado') val = val.toUpperCase();
-          camposPreenchidos.push({ campo, para: val });
-        });
         bulkIaAlteracoes.push({
           encontrado: false,
-          novo: true,
+          modo: 'novo',
           matchVia: 'Novo',
           conflito: false,
           checked: true,
           cpf: cpfRaw,
           cnpj: cnpjRaw,
-          mudancas: camposPreenchidos,
+          mudancas: [],
+          camposNovos,
           dadosNovos: item
         });
       }
@@ -5864,8 +5914,8 @@ ${texto}`;
 
 function renderTabelaRevisaoBulkIa() {
   const tbody = document.getElementById('bulk-tabela-tbody');
-  const aptos = bulkIaAlteracoes.filter(a => (a.encontrado && a.mudancas.length > 0) || a.novo).length;
-  document.getElementById('bulk-resumo-contagem').textContent = `${aptos} cliente(s) pronto(s) para gravação`;
+  const aptos = bulkIaAlteracoes.filter(a => a.checked && (a.modo === 'novo' || (a.encontrado && a.mudancas.length > 0))).length;
+  document.getElementById('bulk-resumo-contagem').textContent = `${aptos} cliente(s) marcado(s) para gravação`;
   const checkAll = document.getElementById('bulk-check-all');
   if (checkAll) checkAll.checked = bulkIaAlteracoes.some(a => a.checked);
 
@@ -5881,14 +5931,27 @@ function renderTabelaRevisaoBulkIa() {
       item.cnpj ? `<div>CNPJ: <code>${escapeHtml(item.cnpj)}</code></div>` : ''
     ].filter(Boolean).join('') || '<span style="color:var(--muted);">—</span>';
 
-    if (item.novo) {
-      const dadosHtml = item.mudancas.map(m => `<div class="bulk-diff-item"><strong>${labels[m.campo]||m.campo}:</strong> <span class="novo">${escapeHtml(m.para)}</span></div>`).join('');
-      return `<tr style="background:#f0fdf4;">
-        <td style="text-align:center;"><input type="checkbox" class="bulk-item-check" data-idx="${idx}" ${item.checked ? 'checked' : ''} /></td>
-        <td><strong>${item.dadosNovos.nome ? escapeHtml(item.dadosNovos.nome) : '<span style="color:var(--muted);">(Sem nome)</span>'}</strong> <span class="badge badge-concluida" style="font-size:0.7rem; margin-left:4px;">Novo</span></td>
+    if (item.modo === 'novo') {
+      const dadosHtml = item.camposNovos.map(m => `<div class="bulk-diff-item"><strong>${labels[m.campo]||m.campo}:</strong> <span class="novo">${escapeHtml(m.para)}</span></div>`).join('');
+      const avisoHomonimo = item.encontrado
+        ? `<div style="margin-top:3px; font-size:11px; color:var(--warning);">⚠️ Já existe "${escapeHtml(item.cliente.nome)}" (${escapeHtml(item.matchVia)}${item.conflito ? ' — outro CPF/CNPJ' : ''})</div>`
+        : '';
+      const btnTrocar = item.encontrado
+        ? `<div style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="font-size:10px; padding:2px 5px;" onclick="toggleModoBulkIa(${idx})" title="Trocar para atualizar o cadastro já existente">🔄 Atualizar existente</button></div>`
+        : '';
+      return `<tr style="background:var(--rec-bg);">
+        <td style="text-align:center;"><input type="checkbox" class="bulk-item-check" data-idx="${idx}" ${item.checked ? 'checked' : ''} onchange="onBulkItemCheckChange(${idx}, this.checked)" /></td>
+        <td>
+          <strong>${item.dadosNovos.nome ? escapeHtml(item.dadosNovos.nome) : '<span style="color:var(--muted);">(Sem nome)</span>'}</strong>
+          <span class="badge badge-concluida" style="font-size:0.7rem; margin-left:4px;">Novo</span>
+          ${avisoHomonimo}
+        </td>
         <td>${docsHtml}</td>
         <td>${dadosHtml || '<span style="color:var(--muted); font-size:0.82rem;">(Sem outros dados)</span>'}</td>
-        <td style="text-align:right;"><span class="badge badge-concluida">+ Cadastrar</span></td>
+        <td style="text-align:right; white-space:nowrap;">
+          <span class="badge badge-concluida">+ Cadastrar</span>
+          ${btnTrocar}
+        </td>
       </tr>`;
     }
 
@@ -5899,14 +5962,17 @@ function renderTabelaRevisaoBulkIa() {
         <td><strong>${escapeHtml(item.cliente.nome)}</strong><div><span class="badge badge-agendado" style="font-size:10px;">via ${escapeHtml(item.matchVia)}</span></div></td>
         <td>${cliDocs}</td>
         <td style="font-size:0.82rem; color:var(--muted);">Dados já são idênticos ao cadastro atual.</td>
-        <td style="text-align:right;"><span class="badge badge-sem-nf">Sem alteração</span></td>
+        <td style="text-align:right; white-space:nowrap;">
+          <span class="badge badge-sem-nf">Sem alteração</span>
+          <div style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="font-size:10px; padding:2px 5px;" onclick="toggleModoBulkIa(${idx})">🆕 Criar Novo</button></div>
+        </td>
       </tr>`;
     }
 
     const diffsHtml = item.mudancas.map(m => `<div class="bulk-diff-item"><strong>${labels[m.campo]||m.campo}:</strong> ${m.de ? `<em>${escapeHtml(m.de)}</em>` : '<em>(vazio)</em>'} ➔ <span class="novo">${escapeHtml(m.para)}</span></div>`).join('');
     const cliDocsEx = [getClienteCpf(item.cliente) ? `CPF: <code>${escapeHtml(getClienteCpf(item.cliente))}</code>` : '', getClienteCnpj(item.cliente) ? `CNPJ: <code>${escapeHtml(getClienteCnpj(item.cliente))}</code>` : ''].filter(Boolean).join('');
     return `<tr class="${item.conflito ? 'bulk-row-warn' : ''}">
-      <td style="text-align:center;"><input type="checkbox" class="bulk-item-check" data-idx="${idx}" ${item.checked ? 'checked' : ''} /></td>
+      <td style="text-align:center;"><input type="checkbox" class="bulk-item-check" data-idx="${idx}" ${item.checked ? 'checked' : ''} onchange="onBulkItemCheckChange(${idx}, this.checked)" /></td>
       <td>
         <strong>${escapeHtml(item.cliente.nome)}</strong>
         <div style="margin-top:2px;">
@@ -5916,19 +5982,22 @@ function renderTabelaRevisaoBulkIa() {
       </td>
       <td>${cliDocsEx || docsHtml}</td>
       <td>${diffsHtml}</td>
-      <td style="text-align:right;"><span class="badge ${item.conflito ? 'badge-sem-nf' : 'badge-agendado'}">Atualizar</span></td>
+      <td style="text-align:right; white-space:nowrap;">
+        <span class="badge ${item.conflito ? 'badge-sem-nf' : 'badge-agendado'}">Atualizar</span>
+        <div style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="font-size:10px; padding:2px 5px;" onclick="toggleModoBulkIa(${idx})" title="Não é essa pessoa — criar cadastro novo separado">🆕 Criar Novo</button></div>
+      </td>
     </tr>`;
   }).join('');
 }
 
 async function confirmarGravacaoBulkIa() {
   const checkedIdxs = new Set(Array.from(document.querySelectorAll('.bulk-item-check:checked')).map(ch => parseInt(ch.dataset.idx, 10)));
-  const paraProcessar = bulkIaAlteracoes.filter((a, idx) => checkedIdxs.has(idx) && ((a.encontrado && a.mudancas.length > 0) || a.novo));
+  const paraProcessar = bulkIaAlteracoes.filter((a, idx) => checkedIdxs.has(idx) && (a.modo === 'novo' || (a.encontrado && a.mudancas.length > 0)));
   if (!paraProcessar.length) { showToast('Nenhum item selecionado para gravar.', 'warn'); return; }
   const btn = document.getElementById('bulk-btn-gravar'); btn.disabled = true; btn.textContent = '💾 Gravando no banco...';
   const clientesParaSalvar = []; let novosCount = 0, atualizadosCount = 0;
   paraProcessar.forEach((alt, idxOffset) => {
-    if (alt.novo) {
+    if (alt.modo === 'novo') {
       const cpf = alt.dadosNovos.cpf || '';
       const cnpj = alt.dadosNovos.cnpj || '';
       const novoCli = {
