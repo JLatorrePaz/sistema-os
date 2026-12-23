@@ -170,8 +170,9 @@
             <option value="Concluída - Erro CPF/CNPJ">Concluída - Erro CPF/CNPJ</option>
           </select>
         </div>
+        <div id="os-bulk-bar" class="os-bulk-bar" style="display:none;"></div>
         <div class="table-wrapper">
-          <table><thead><tr><th>Nº OS</th><th>Data</th><th>Cliente (Docs / Insta)</th><th>Serviço / Venda</th><th>Status</th><th>Total</th><th style="text-align:right;">Ações Rápidas</th></tr></thead><tbody id="os-list-tbody"></tbody></table>
+          <table><thead><tr><th style="width:34px; text-align:center;"><input type="checkbox" id="os-check-all" onchange="toggleTodasOsVisiveis(this.checked)" title="Marcar / Desmarcar todas visíveis" /></th><th>Nº OS</th><th>Data</th><th>Cliente (Docs / Insta)</th><th>Serviço / Venda</th><th>Status</th><th>Total</th><th style="text-align:right;">Ações Rápidas</th></tr></thead><tbody id="os-list-tbody"></tbody></table>
         </div>
         <div id="os-load-more" class="load-more-wrap" style="display:none;"></div>
       </div>

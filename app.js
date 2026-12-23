@@ -2501,8 +2501,134 @@ function badgeStatus(s) {
   const map = { 'Concluída':'badge-concluida', 'Concluída - NF não emitida':'badge-sem-nf', 'Concluída - Erro CPF/CNPJ':'badge-cancelado', 'Atendido':'badge-concluida', 'Agendado':'badge-agendado', 'Cancelado':'badge-cancelado' };
   return `<span class="badge ${map[s] || 'badge-sem-nf'}">${escapeHtml(s)}</span>`;
 }
+let osSelIds = new Set(), osLastCheckedId = '';
+
 function onOsSearchInput() { osRenderLimit = PAGE_SIZE; renderOsList(); }
 function mostrarMaisOs() { osRenderLimit += PAGE_SIZE; renderOsList(); }
+
+function sincronizarCheckAllOs() {
+  const allCb = document.getElementById('os-check-all');
+  if (!allCb) return;
+  const checks = Array.from(document.querySelectorAll('#os-list-tbody .os-row-check'));
+  allCb.checked = checks.length > 0 && checks.every(ch => ch.checked);
+}
+
+function renderBarraBulkOs() {
+  const bar = document.getElementById('os-bulk-bar');
+  if (!bar) return;
+  const qtd = Array.from(osSelIds).filter(id => ordens.some(o => o.id === id)).length;
+  if (!qtd) {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+  const statusAtual = document.getElementById('os-bulk-status')?.value || 'Concluída';
+  bar.style.display = 'flex';
+  bar.innerHTML = `
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <strong>☑️ ${qtd} OS selecionada(s)</strong>
+      <span style="font-size:11px; color:var(--muted);">(Dica: use Shift+Clique para marcar várias seguidas)</span>
+    </div>
+    <div class="btn-group">
+      <select id="os-bulk-status" style="width:auto; min-width:215px; padding:4px 6px;">
+        <option value="Concluída" ${statusAtual === 'Concluída' ? 'selected' : ''}>Concluída</option>
+        <option value="Concluída - NF não emitida" ${statusAtual === 'Concluída - NF não emitida' ? 'selected' : ''}>Concluída - NF não emitida</option>
+        <option value="Concluída - Erro CPF/CNPJ" ${statusAtual === 'Concluída - Erro CPF/CNPJ' ? 'selected' : ''}>Concluída - Erro CPF/CNPJ</option>
+      </select>
+      <button type="button" id="os-bulk-btn-aplicar" class="btn btn-success btn-sm" onclick="aplicarStatusEmLoteOs()">✓ Aplicar Status</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="limparSelecaoOs()">✕ Limpar</button>
+    </div>
+  `;
+}
+
+function onOsCheckboxClick(e, osId) {
+  const checked = e.currentTarget.checked;
+  const checks = Array.from(document.querySelectorAll('#os-list-tbody .os-row-check'));
+
+  if (e.shiftKey && osLastCheckedId && osLastCheckedId !== osId) {
+    const idxA = checks.findIndex(ch => ch.dataset.osId === osLastCheckedId);
+    const idxB = checks.findIndex(ch => ch.dataset.osId === osId);
+    if (idxA !== -1 && idxB !== -1) {
+      const ini = Math.min(idxA, idxB), fim = Math.max(idxA, idxB);
+      for (let i = ini; i <= fim; i++) {
+        checks[i].checked = checked;
+        const idAlvo = checks[i].dataset.osId;
+        if (checked) osSelIds.add(idAlvo);
+        else osSelIds.delete(idAlvo);
+        checks[i].closest('tr')?.classList.toggle('os-row-selected', checked);
+      }
+    }
+  } else {
+    if (checked) osSelIds.add(osId);
+    else osSelIds.delete(osId);
+    e.currentTarget.closest('tr')?.classList.toggle('os-row-selected', checked);
+  }
+
+  osLastCheckedId = osId;
+  sincronizarCheckAllOs();
+  renderBarraBulkOs();
+}
+
+function toggleTodasOsVisiveis(checked) {
+  const checks = Array.from(document.querySelectorAll('#os-list-tbody .os-row-check'));
+  checks.forEach(ch => {
+    ch.checked = !!checked;
+    const id = ch.dataset.osId;
+    if (checked) osSelIds.add(id);
+    else osSelIds.delete(id);
+    ch.closest('tr')?.classList.toggle('os-row-selected', !!checked);
+  });
+  osLastCheckedId = '';
+  renderBarraBulkOs();
+}
+
+function limparSelecaoOs() {
+  osSelIds.clear();
+  osLastCheckedId = '';
+  document.querySelectorAll('#os-list-tbody .os-row-check').forEach(ch => {
+    ch.checked = false;
+    ch.closest('tr')?.classList.remove('os-row-selected');
+  });
+  sincronizarCheckAllOs();
+  renderBarraBulkOs();
+}
+
+async function aplicarStatusEmLoteOs() {
+  if (!currentUser) return;
+  const ids = Array.from(osSelIds).filter(id => ordens.some(o => o.id === id));
+  if (!ids.length) { showToast('Nenhuma OS selecionada.', 'warn'); return; }
+  const novoStatus = document.getElementById('os-bulk-status')?.value;
+  if (!novoStatus) return;
+
+  if (!confirm(`Aplicar o status "${novoStatus}" em ${ids.length} ordem(ns) de serviço selecionada(s)?`)) return;
+
+  const btn = document.getElementById('os-bulk-btn-aplicar');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Aplicando...'; }
+
+  const atualizadas = [];
+  ids.forEach(id => {
+    const pos = ordens.findIndex(o => o.id === id);
+    if (pos !== -1) {
+      const novoObj = { ...ordens[pos], status: novoStatus };
+      ordens[pos] = novoObj;
+      atualizadas.push(novoObj);
+    }
+  });
+
+  try {
+    await salvarEmLotesFirestore('ordens', atualizadas);
+    osSelIds.clear();
+    osLastCheckedId = '';
+    renderOsList();
+    if (document.getElementById('tab-relatorios').classList.contains('active')) renderRelatorios();
+    showToast(`✅ ${atualizadas.length} OS atualizada(s) para "${novoStatus}"!`);
+  } catch {
+    showToast('Erro ao atualizar status em lote.', 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '✓ Aplicar Status'; }
+  }
+}
+
 function renderOsList() {
   const tbody = document.getElementById('os-list-tbody'), moreBox = document.getElementById('os-load-more');
   const qRaw = document.getElementById('os-search').value;
@@ -2523,7 +2649,13 @@ function renderOsList() {
   const pendentesNf = ordens.filter(o => o.status === 'Concluída - NF não emitida').length;
   const errosDoc = ordens.filter(o => o.status === 'Concluída - Erro CPF/CNPJ').length;
   document.getElementById('os-count-label').textContent = `${ordens.length} ordem(ns) • ${pendentesNf} sem NF${errosDoc ? ` • ${errosDoc} erro CPF/CNPJ` : ''}`;
-  if (!filtradas.length) { tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Nenhuma Ordem de Serviço encontrada.</td></tr>`; moreBox.style.display = 'none'; return; }
+  if (!filtradas.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">Nenhuma Ordem de Serviço encontrada.</td></tr>`;
+    moreBox.style.display = 'none';
+    sincronizarCheckAllOs();
+    renderBarraBulkOs();
+    return;
+  }
   tbody.innerHTML = filtradas.slice(0, osRenderLimit).map(o => {
     const isSemNf = o.status === 'Concluída - NF não emitida', isErroDoc = o.status === 'Concluída - Erro CPF/CNPJ';
     const cliCad = (o.clienteId ? clientes.find(c => c.id === o.clienteId) : null) || encontrarClienteCorrespondente(o.cliente?.nome, getClienteCpf(o.cliente), o.cliente?.telefone, getClienteCnpj(o.cliente));
@@ -2538,7 +2670,9 @@ function renderOsList() {
     const nomeHtml = cliCad
       ? `<span class="cli-name-link" style="font-weight:700;" onclick="abrirFichaCliente('${cliCad.id}')" title="Abrir Ficha do Cliente">${nomeRaw}</span>`
       : nomeRaw;
-    return `<tr>
+    const isSel = osSelIds.has(o.id);
+    return `<tr class="${isSel ? 'os-row-selected' : ''}">
+      <td style="text-align:center;"><input type="checkbox" class="os-row-check" data-os-id="${escapeHtml(o.id)}" ${isSel ? 'checked' : ''} onclick="onOsCheckboxClick(event,'${o.id}')" /></td>
       <td><strong>${escapeHtml(o.numero)}</strong></td><td>${formatDateBr(o.data)}</td>
       <td><div>${nomeHtml}</div>${docsHtml}${igHtml}</td>
       <td style="max-width:260px;">${(o.itens&&o.itens.length)?o.itens.map(i=>`${i.qtd}x ${escapeHtml(i.produto)}`).join(', '):'—'}</td>
@@ -2556,6 +2690,8 @@ function renderOsList() {
     moreBox.style.display = 'block';
     moreBox.innerHTML = `<button type="button" class="btn btn-outline btn-sm" onclick="mostrarMaisOs()">Mostrar mais (${filtradas.length - osRenderLimit} restantes)</button>`;
   } else moreBox.style.display = 'none';
+  sincronizarCheckAllOs();
+  renderBarraBulkOs();
 }
 function exportarOsExcel() {
   if (!checkXlsxLoaded() || !ordens.length) return;

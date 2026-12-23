@@ -684,3 +684,12 @@ tbody tr:hover .os-doc-copy { color: var(--row-hover-text) !important; }
 .ext-row-warn { background: var(--warn-bg) !important; }
 .ext-qtd-inp { width: 58px !important; text-align: center; padding: 3px 4px !important; font-family: var(--font-num); }
 .ext-srv-sel { min-width: 145px; padding: 3px 5px !important; }
+/* ================= AÇÃO EM LOTE (ORDENS DE SERVIÇO) ================= */
+.os-bulk-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  background: var(--info-bg); border: 2px solid var(--primary); padding: 7px 9px; margin-bottom: 8px;
+  font-size: 12px;
+}
+tr.os-row-selected {
+  background: var(--rec-bg) !important;
+}
