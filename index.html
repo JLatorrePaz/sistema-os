@@ -1308,14 +1308,18 @@
 
       <div class="cnf-upload-box">
         <div class="form-group">
-          <label for="cnf-xml-file">📄 XML da NFS-e (Recomendado — preenche tudo sozinho e gera o link!)</label>
+          <label for="cnf-xml-file">📄 XML da NFS-e (Opcional — preenche tudo sozinho e pesa ~5 KB)</label>
           <input type="file" id="cnf-xml-file" accept=".xml,text/xml,application/xml" onchange="onConfirmarNfXmlChange(event)" />
-          <span id="cnf-xml-info" class="cnf-file-hint">Baixe o XML no Emissor Nacional — ele pesa ~5 KB e valida CPF/CNPJ e valor.</span>
+          <span id="cnf-xml-info" class="cnf-file-hint">Baixe o XML no Emissor Nacional — valida CPF/CNPJ e valor.</span>
         </div>
         <div class="form-group" style="margin-top:4px;">
-          <label for="cnf-pdf-file">📎 PDF / Foto da NF (Obrigatório se não anexar o XML)</label>
+          <label for="cnf-pdf-file">📎 PDF / Foto da NF (Opcional — salva no sistema até 700 KB)</label>
           <input type="file" id="cnf-pdf-file" accept=".pdf,image/*" onchange="onConfirmarNfPdfChange(event)" />
-          <span id="cnf-pdf-info" class="cnf-file-hint">Você pode enviar só o XML, só o PDF/foto, ou os dois juntos.</span>
+          <span id="cnf-pdf-info" class="cnf-file-hint">Ou use o campo do Drive abaixo para economizar espaço.</span>
+        </div>
+        <div class="form-group" style="margin-top:4px;">
+          <label for="cnf-link">📁 Link do Google Drive / Pasta (Opcional — ocupa zero espaço)</label>
+          <input type="url" id="cnf-link" placeholder="https://drive.google.com/..." />
         </div>
       </div>
 

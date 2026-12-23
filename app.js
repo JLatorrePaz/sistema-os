@@ -6177,14 +6177,20 @@ function renderNotasFiscaisFicha() {
     const temArq = !!nf.arquivoBase64;
     const temXmlSep = !!nf.xmlBase64;
     const arqEhXml = nf.arquivoTipo === 'application/xml' || /\.xml$/i.test(nf.arquivoNome || '');
-    const temLink = /^https?:\/\//i.test(String(nf.linkExterno || '').trim());
+    const linkDriveStr = String(nf.linkDrive || '').trim();
+    const linkExtStr = String(nf.linkExterno || '').trim();
+    const temDrive = /^https?:\/\//i.test(linkDriveStr);
+    const temLink = /^https?:\/\//i.test(linkExtStr) && linkExtStr !== linkDriveStr;
+    const temQualquerLink = temDrive || temLink;
+
     const metaPartes = [];
     if (nf.arquivoNome) metaPartes.push(`📎 ${nf.arquivoNome}${nf.arquivoTamanho ? ` (${formatarTamanhoArquivo(nf.arquivoTamanho)})` : ''}`);
     if (temXmlSep && nf.xmlNome) metaPartes.push(`</> ${nf.xmlNome}${nf.xmlTamanho ? ` (${formatarTamanhoArquivo(nf.xmlTamanho)})` : ''}`);
     if (nf.obs) metaPartes.push(`📝 ${nf.obs}`);
-    if (temLink && !temArq && !temXmlSep) metaPartes.push(`🔗 Link externo`);
+    if (temDrive && !temArq && !temXmlSep) metaPartes.push(`📁 Salva no Drive`);
+    else if (temLink && !temArq && !temXmlSep) metaPartes.push(`🔗 Link externo`);
 
-    return `<div class="ficha-nf-item ${temLink && !temArq && !temXmlSep ? 'com-link' : ''}">
+    return `<div class="ficha-nf-item ${temQualquerLink && !temArq && !temXmlSep ? 'com-link' : ''}">
       <div class="ficha-nf-body">
         <div class="ficha-nf-head">
           <strong>${escapeHtml(nf.numero || 'Nota Fiscal')}</strong>
@@ -6198,7 +6204,8 @@ function renderNotasFiscaisFicha() {
         ${temArq && !arqEhXml ? `<button type="button" class="btn btn-primary btn-sm" onclick="abrirNotaFiscalFicha('${nf.id}')">📄 Abrir</button>` : ''}
         ${temArq ? `<button type="button" class="btn btn-outline btn-sm" onclick="baixarNotaFiscalFicha('${nf.id}')" title="${arqEhXml ? 'Baixar XML' : 'Baixar arquivo'}">${arqEhXml ? '&lt;/&gt; XML' : '⬇️'}</button>` : ''}
         ${temXmlSep ? `<button type="button" class="btn btn-outline btn-sm" onclick="baixarXmlNotaFiscalFicha('${nf.id}')" title="Baixar XML oficial">&lt;/&gt; XML</button>` : ''}
-        ${temLink ? `<a href="${escapeHtml(nf.linkExterno)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" title="Abrir consulta pública / link">🔗 Link</a>` : ''}
+        ${temDrive ? `<a href="${escapeHtml(linkDriveStr)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm" title="Abrir arquivo no Google Drive">📁 Drive</a>` : ''}
+        ${temLink ? `<a href="${escapeHtml(linkExtStr)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" title="Abrir consulta pública / link">🔗 Link</a>` : ''}
         <button type="button" class="btn btn-danger btn-sm" onclick="excluirNotaFiscalFicha('${nf.id}')" title="Excluir NF">🗑️</button>
       </div>
     </div>`;
@@ -6620,14 +6627,20 @@ async function handleConfirmarNfModal(e) {
   const o = ordens.find(x => x.id === osId);
   if (!o) { showToast('Ordem de Serviço não encontrada.', 'error'); return; }
 
-  if (!cnfXmlTemp && !cnfArqTemp) {
-    showToast('⚠️ É obrigatório anexar o XML ou o PDF/foto da Nota Fiscal!', 'error');
+  const linkDrive = (document.getElementById('cnf-link')?.value || '').trim();
+  if (linkDrive && !/^https?:\/\//i.test(linkDrive)) {
+    showToast('O link do Google Drive precisa começar com http:// ou https://', 'warn');
+    return;
+  }
+
+  if (!cnfXmlTemp && !cnfArqTemp && !linkDrive) {
+    showToast('⚠️ Anexe o XML, o PDF/foto ou cole o link do Google Drive!', 'error');
     return;
   }
 
   const totalChars = (cnfXmlTemp?.dataUrl?.length || 0) + (cnfArqTemp?.dataUrl?.length || 0);
   if (totalChars > NF_MAX_BASE64_CHARS) {
-    showToast('Arquivos juntos ultrapassaram ~700 KB. Envie só o XML ou comprima o PDF.', 'error');
+    showToast('Arquivos juntos ultrapassaram ~700 KB. Envie só o XML ou use o link do Drive.', 'error');
     return;
   }
 
@@ -6637,7 +6650,7 @@ async function handleConfirmarNfModal(e) {
   const valor = parseMoney(document.getElementById('cnf-valor').value);
   const obs = document.getElementById('cnf-obs').value.trim();
 
-  const cliCad = (o.clienteId ? clientes.find(c => c.id === o.clienteId) : null) || encontrarClienteCorrespondente(o.cliente?.nome, o.cliente?.cpfCnpj, o.cliente?.telefone);
+  const cliCad = (o.clienteId ? clientes.find(c => c.id === o.clienteId) : null) || encontrarClienteCorrespondente(o.cliente?.nome, getClienteCpf(o.cliente), o.cliente?.telefone, getClienteCnpj(o.cliente));
   const clienteId = cliCad?.id || o.clienteId || '';
 
   const btn = document.getElementById('cnf-submit-btn');
@@ -6655,7 +6668,8 @@ async function handleConfirmarNfModal(e) {
     valor,
     obs,
     chaveAcesso: cnfChaveAcesso || '',
-    linkExterno: cnfLinkExterno || '',
+    linkDrive,
+    linkExterno: cnfLinkExterno || linkDrive || '',
     arquivoNome: arqPrincipal?.nome || '',
     arquivoTipo: arqPrincipal?.tipo || '',
     arquivoTamanho: arqPrincipal?.tamanho || 0,
