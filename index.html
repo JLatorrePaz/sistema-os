@@ -157,7 +157,8 @@
         <div class="card-header">
           <div><h2 class="card-title">Ordens de Serviço Emitidas</h2><span class="card-subtitle" id="os-count-label">0 ordens registradas</span></div>
           <div class="btn-group">
-            <button type="button" class="btn btn-ai btn-sm" onclick="abrirModalExtratoPdf()">📥 Lançar Extrato PDF (IA)</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalExtratoPdf('anotacoes')">📝 Lançar Anotações (IA)</button>
+            <button type="button" class="btn btn-ai btn-sm" onclick="abrirModalExtratoPdf('extrato')">📥 Lançar Extrato PDF (IA)</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="exportarOsExcel()">📊 Exportar OS para Excel</button>
           </div>
         </div>
@@ -1350,27 +1351,31 @@
     </form>
   </div>
 </div>
-<!-- Modal Lançar Extrato PDF (IA) -->
+<!-- Modal Lançar Extrato PDF / Anotações (IA) -->
 <div id="extrato-pdf-modal">
   <div class="ext-box">
     <div class="card-header" style="margin-bottom:0.75rem;">
       <div>
-        <h2 class="card-title">📥 Lançar Extrato PDF (IA)</h2>
-        <span class="card-subtitle">Lê o PDF do extrato PIX, puxa o cadastro do cliente e trava OS já lançadas</span>
+        <h2 class="card-title" id="ext-titulo">📥 Lançar Extrato PDF (IA)</h2>
+        <span class="card-subtitle" id="ext-sub">Lê o PDF do extrato PIX, puxa o cadastro do cliente e trava OS já lançadas</span>
       </div>
       <button type="button" class="btn btn-outline btn-sm" onclick="fecharModalExtratoPdf()">✕</button>
     </div>
 
     <div id="ext-etapa-input" style="display:flex; flex-direction:column; gap:0.75rem; overflow-y:auto;">
-      <div class="org-info-box" style="margin-bottom:0;">
+      <div id="ext-dica-box" class="org-info-box" style="margin-bottom:0;">
         <strong>Como funciona:</strong> envie o PDF do extrato do banco (ex: Sicredi). A IA lê os recebimentos PIX, ignora saídas/sócios/depósitos e confere contra todas as suas OS para não lançar em duplicidade.
       </div>
 
       <div class="grid">
-        <div class="form-group">
+        <div class="form-group" id="ext-pdf-group">
           <label for="ext-pdf-file">📄 Arquivo PDF do Extrato</label>
           <input type="file" id="ext-pdf-file" accept=".pdf,application/pdf" onchange="onExtratoPdfFileChange(event)" />
           <span id="ext-file-info" style="font-size:11px; color:var(--muted);">Selecione o extrato mensal em PDF.</span>
+        </div>
+        <div class="form-group" id="ext-data-group" style="display:none;">
+          <label for="ext-data-padrao">📅 Data das OS (se não tiver no texto)</label>
+          <input type="date" id="ext-data-padrao" />
         </div>
         <div class="form-group">
           <label for="ext-servico-padrao">Serviço Padrão</label>
@@ -1389,18 +1394,18 @@
       </div>
 
       <div style="display:flex; flex-wrap:wrap; gap:10px 18px;">
-        <label class="cli-save-check"><input type="checkbox" id="ext-ignorar-socios" checked /><span>Ignorar sócios, maquininha (Polifio), depósitos e devoluções</span></label>
-        <label class="cli-save-check"><input type="checkbox" id="ext-auto-cad" checked /><span>Cadastrar clientes novos e completar CPF/CNPJ faltante no cadastro</span></label>
+        <label class="cli-save-check" id="ext-ignorar-wrap"><input type="checkbox" id="ext-ignorar-socios" checked /><span>Ignorar sócios, maquininha (Polifio), depósitos e devoluções</span></label>
+        <label class="cli-save-check"><input type="checkbox" id="ext-auto-cad" checked /><span>Cadastrar clientes novos e completar CPF/CNPJ/@ faltantes</span></label>
       </div>
 
       <div class="form-group">
-        <label for="ext-texto">Ou cole o texto do extrato (Opcional se já enviou o PDF):</label>
-        <textarea id="ext-texto" style="min-height:95px;" placeholder="Se preferir, cole as linhas de RECEBIMENTO PIX aqui em vez de enviar o PDF..."></textarea>
+        <label for="ext-texto" id="ext-texto-lbl">Ou cole o texto do extrato (Opcional se já enviou o PDF):</label>
+        <textarea id="ext-texto" style="min-height:135px;" placeholder="Se preferir, cole as linhas de RECEBIMENTO PIX aqui em vez de enviar o PDF..."></textarea>
       </div>
 
       <div class="btn-group" style="justify-content:flex-end;">
         <button type="button" class="btn btn-outline" onclick="fecharModalExtratoPdf()">Cancelar</button>
-        <button type="button" id="ext-btn-analisar" class="btn btn-ai" onclick="analisarExtratoPdfIa()">✨ Analisar Extrato com IA</button>
+        <button type="button" id="ext-btn-analisar" class="btn btn-ai" onclick="analisarExtratoPdfIa()">✨ Analisar com IA</button>
       </div>
     </div>
 
@@ -1412,7 +1417,7 @@
         </div>
         <div class="btn-group">
           <button type="button" class="btn btn-outline btn-sm" onclick="toggleTodosExtratoPdf()">Marcar / Desmarcar Novas</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="voltarInputExtratoPdf()">✏️ Trocar PDF / Texto</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="voltarInputExtratoPdf()">✏️ Voltar / Editar</button>
         </div>
       </div>
 
@@ -1422,7 +1427,7 @@
             <tr>
               <th style="width:34px; text-align:center;">Ok</th>
               <th style="width:88px;">Data</th>
-              <th style="min-width:210px;">Pagador / Cliente no Sistema</th>
+              <th style="min-width:210px;">Cliente / @ / Docs</th>
               <th style="min-width:230px;">Serviço, Qtd &amp; Valor</th>
               <th style="min-width:155px;">Verificação OS</th>
             </tr>
@@ -1438,7 +1443,6 @@
     </div>
   </div>
 </div>
-<div id="toast-container"></div>
 <script src="app.js"></script>
 </body>
 </html>

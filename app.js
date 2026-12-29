@@ -6774,17 +6774,42 @@ async function handleConfirmarNfModal(e) {
     btn.disabled = false; btn.textContent = '✅ Confirmar e Salvar NF';
   }
 }
-// ================= LANÇAR EXTRATO PDF (IA) =================
-let extratoPdfBase64 = '', extratoPdfNome = '', extratoIaItens = [];
+// ================= LANÇAR EXTRATO PDF & ANOTAÇÕES (IA) =================
+let extModo = 'extrato', extratoPdfBase64 = '', extratoPdfNome = '', extratoIaItens = [];
 const EXTRATO_DOCS_INTERNOS = new Set(['56384271000142', '00489809006', '56539533004', '03926655062']);
 
-function abrirModalExtratoPdf() {
+function abrirModalExtratoPdf(modo = 'extrato') {
+  extModo = modo === 'anotacoes' ? 'anotacoes' : 'extrato';
+  const ehNotas = extModo === 'anotacoes';
   extratoPdfBase64 = ''; extratoPdfNome = ''; extratoIaItens = [];
+
   const inp = document.getElementById('ext-pdf-file');
   if (inp) inp.value = '';
   document.getElementById('ext-texto').value = '';
   document.getElementById('ext-file-info').textContent = 'Selecione o extrato mensal em PDF.';
   document.getElementById('ext-file-info').style.color = 'var(--muted)';
+  document.getElementById('ext-data-padrao').value = todayIso();
+
+  document.getElementById('ext-titulo').textContent = ehNotas ? '📝 Lançar Anotações (IA)' : '📥 Lançar Extrato PDF (IA)';
+  document.getElementById('ext-sub').textContent = ehNotas
+    ? 'Cole seus blocos do WhatsApp (com @insta, CPF, tesouras e Pix/dinheiro/cartão)'
+    : 'Lê o PDF do extrato PIX, puxa o cadastro do cliente e trava OS já lançadas';
+  document.getElementById('ext-dica-box').innerHTML = ehNotas
+    ? '<strong>Como funciona:</strong> cole suas anotações da rota. A IA lê os dois <code>@instagram</code>, CPF/CNPJ, quantidade de tesouras, soma pagamentos divididos (ex: dinheiro + Pix) e anota a forma de pagamento na OS.'
+    : '<strong>Como funciona:</strong> envie o PDF do extrato do banco (ex: Sicredi). A IA lê os recebimentos PIX, ignora saídas/sócios/depósitos e confere contra todas as suas OS para não lançar em duplicidade.';
+
+  document.getElementById('ext-pdf-group').style.display = ehNotas ? 'none' : 'flex';
+  document.getElementById('ext-ignorar-wrap').style.display = ehNotas ? 'none' : 'inline-flex';
+  document.getElementById('ext-data-group').style.display = ehNotas ? 'flex' : 'none';
+
+  document.getElementById('ext-texto-lbl').textContent = ehNotas
+    ? 'Cole as anotações dos atendimentos aqui:'
+    : 'Ou cole o texto do extrato (Opcional se já enviou o PDF):';
+  document.getElementById('ext-texto').placeholder = ehNotas
+    ? '@texasrangerbarbershop\n@cleversonlima\nCPF 601.795.690-66\n1 tesoura\n70,00 Pix\n\n@cardosobarbearia\nCPF 851.849.340-49\n1 tesoura\n50,00 dinheiro\n20,00 Pix'
+    : 'Se preferir, cole as linhas de RECEBIMENTO PIX aqui em vez de enviar o PDF...';
+  document.getElementById('ext-btn-analisar').textContent = ehNotas ? '✨ Ler Anotações com IA' : '✨ Analisar Extrato com IA';
+
   document.getElementById('ext-etapa-input').style.display = 'flex';
   document.getElementById('ext-etapa-revisao').style.display = 'none';
   document.getElementById('extrato-pdf-modal').classList.add('open');
@@ -6883,6 +6908,53 @@ function diferencaDiasIso(isoA, isoB) {
   return Math.round((new Date(y1, m1 - 1, d1) - new Date(y2, m2 - 1, d2)) / 86400000);
 }
 
+function encontrarClienteParaLoteOs(nomeStr, cpfRaw, cnpjRaw, igTrab, igPess) {
+  const cpfDig = normalizarCpfCnpjChave(cpfRaw);
+  const cnpjDig = normalizarCpfCnpjChave(cnpjRaw);
+
+  let matchObj = encontrarClienteCorrespondenteDetalhado('', cpfRaw, '', true, cnpjRaw);
+  if (matchObj) return matchObj;
+
+  if (igPess) {
+    const mPess = encontrarClientePorInstaPessoalBulk(igPess);
+    if (mPess) {
+      const cCpf = normalizarCpfCnpjChave(getClienteCpf(mPess.cliente));
+      const cCnpj = normalizarCpfCnpjChave(getClienteCnpj(mPess.cliente));
+      if (!(cpfDig && cCpf && cpfDig !== cCpf) && !(cnpjDig && cCnpj && cnpjDig !== cCnpj)) {
+        return mPess;
+      }
+    }
+  }
+
+  if (igTrab) {
+    const handlesNovo = extrairListaInstagram(igTrab, '').map(x => x.handle.toLowerCase());
+    if (handlesNovo.length) {
+      const candIg = clientes.filter(c => {
+        const hs = extrairListaInstagram(c.instagram, c.instagramPessoal).map(x => x.handle.toLowerCase());
+        if (!hs.some(h => handlesNovo.includes(h))) return false;
+        const cCpf = normalizarCpfCnpjChave(getClienteCpf(c));
+        const cCnpj = normalizarCpfCnpjChave(getClienteCnpj(c));
+        if (cpfDig && cCpf && cpfDig !== cCpf) return false;
+        if (cnpjDig && cCnpj && cnpjDig !== cCnpj) return false;
+        return true;
+      });
+      if (candIg.length === 1) return { cliente: candIg[0], motivo: 'Instagram' };
+    }
+  }
+
+  if (nomeStr.length >= 3) {
+    const mNome = encontrarClientePorNomeBulk(nomeStr, cpfDig, cnpjDig);
+    if (mNome) {
+      const cCpf = normalizarCpfCnpjChave(getClienteCpf(mNome.cliente));
+      const cCnpj = normalizarCpfCnpjChave(getClienteCnpj(mNome.cliente));
+      if (!(cpfDig && cCpf && cpfDig !== cCpf) && !(cnpjDig && cCnpj && cnpjDig !== cCnpj)) {
+        return mNome;
+      }
+    }
+  }
+  return null;
+}
+
 function verificarDuplicataOsExtrato(dataIso, valor, nome, cpfDig, cnpjDig, cliMatch) {
   const nomeN = normText(nome);
   const tokensNome = extrairTokensSignificativos(nome);
@@ -6937,20 +7009,46 @@ function verificarDuplicataOsExtrato(dataIso, valor, nome, cpfDig, cnpjDig, cliM
 async function analisarExtratoPdfIa() {
   const key = (empresa.geminiKey || '').trim();
   if (!key) { showToast('Configure sua chave Gemini na aba Config para usar a IA.', 'warn'); return; }
-  if (!navigator.onLine) { showToast('Sem internet para ler o extrato com a IA.', 'error'); return; }
+  if (!navigator.onLine) { showToast('Sem internet para processar com a IA.', 'error'); return; }
 
+  const ehNotas = extModo === 'anotacoes';
   const textoColado = document.getElementById('ext-texto').value.trim();
-  if (!extratoPdfBase64 && !textoColado) {
+
+  if (ehNotas && !textoColado) {
+    showToast('Cole as anotações dos atendimentos primeiro.', 'warn');
+    return;
+  }
+  if (!ehNotas && !extratoPdfBase64 && !textoColado) {
     showToast('Selecione o arquivo PDF do extrato (ou cole o texto abaixo).', 'warn');
     return;
   }
 
   const ignorarSocios = document.getElementById('ext-ignorar-socios').checked;
   const servicoPadrao = document.getElementById('ext-servico-padrao').value;
+  const dataPadraoNotas = document.getElementById('ext-data-padrao').value || todayIso();
   const btn = document.getElementById('ext-btn-analisar');
-  btn.disabled = true; btn.textContent = '✨ Lendo extrato com IA...';
+  btn.disabled = true; btn.textContent = ehNotas ? '✨ Lendo anotações...' : '✨ Lendo extrato com IA...';
 
-  const promptExt = `Extraia TODOS os recebimentos de clientes (RECEBIMENTO PIX) deste extrato bancário brasileiro para gerar Ordens de Serviço.
+  const promptIa = ehNotas ? `Você é um extrator de Ordens de Serviço a partir de anotações de campo (afiação e venda de tesouras).
+Recebi blocos de atendimentos contendo @instagram, CPF/CNPJ, quantidade de tesouras e pagamentos (Pix, dinheiro, cartão — inclusive pagamento dividido em mais de uma linha!).
+REGRAS:
+1. Cada bloco separado representa UM cliente/atendimento (nunca misture dois CPFs diferentes no mesmo item).
+2. Para cada bloco:
+   - "data": formato "YYYY-MM-DD" se citada no texto; se não houver data, deixe "".
+   - "nome": nome da pessoa/empresa se houver escrito fora do @ (se só houver @, deixe "").
+   - "instagram": o @ do salão/barbearia/trabalho (se houver apenas um @ no bloco, coloque aqui).
+   - "instagramPessoal": se houver um 2º @ no bloco (pessoal do barbeiro), coloque aqui (senão "").
+   - "cpf": documento de 11 dígitos (senão "").
+   - "cnpj": documento de 14 dígitos (senão "").
+   - "servico": use "${servicoPadrao}", a menos que o texto diga claramente "venda"/"comprou"/"tesoura nova" (nesse caso use "Vendas de Tesouras").
+   - "qtd": número inteiro de tesouras (ex: "2 tesouras" -> 2). Se não citado, use 1.
+   - "valor": SOMA TOTAL em reais paga pelo cliente naquele bloco (ex: "50,00 dinheiro" + "20,00 Pix" -> 70.00).
+   - "pagamento": resumo curto da forma de pagamento (ex: "Pix", "R$ 50,00 dinheiro + R$ 20,00 Pix", "cartão").
+3. Retorne ESTRITAMENTE um array JSON puro (sem markdown):
+[{"data":"","nome":"","instagram":"","instagramPessoal":"","cpf":"","cnpj":"","servico":"${servicoPadrao}","qtd":1,"valor":0,"pagamento":""}]
+
+ANOTAÇÕES:
+${textoColado}` : `Extraia TODOS os recebimentos de clientes (RECEBIMENTO PIX) deste extrato bancário brasileiro para gerar Ordens de Serviço.
 REGRAS:
 1. Inclua APENAS entradas positivas de PIX de clientes ("RECEBIMENTO PIX", "PIX_CRED", "PIX_CRE").
 2. IGNORE completamente:
@@ -6969,11 +7067,11 @@ REGRAS:
 ${textoColado ? `\nTEXTO COMPLEMENTAR:\n${textoColado}` : ''}`;
 
   try {
-    const resp = await chamarApiGeminiComPdf(key, promptExt, extratoPdfBase64);
+    const resp = await chamarApiGeminiComPdf(key, promptIa, ehNotas ? '' : extratoPdfBase64);
     const matchJson = resp.texto.replace(/^```json\s*/i, '').replace(/```$/i, '').trim().match(/\[[\s\S]*\]/);
-    if (!matchJson) throw new Error('A IA não encontrou recebimentos PIX válidos nesse extrato.');
+    if (!matchJson) throw new Error('A IA não conseguiu identificar lançamentos válidos nesse texto/PDF.');
     const arr = JSON.parse(matchJson[0]);
-    if (!Array.isArray(arr) || !arr.length) throw new Error('Nenhum recebimento de cliente encontrado.');
+    if (!Array.isArray(arr) || !arr.length) throw new Error('Nenhum lançamento encontrado.');
 
     extratoIaItens = [];
     arr.forEach((it, idx) => {
@@ -6989,43 +7087,51 @@ ${textoColado ? `\nTEXTO COMPLEMENTAR:\n${textoColado}` : ''}`;
 
       const cpfDig = normalizarCpfCnpjChave(cpfRaw);
       const cnpjDig = normalizarCpfCnpjChave(cnpjRaw);
-      const nomeStr = String(it.nome || '').trim().replace(/^[\d.\-\/]+\s+/, '').trim();
-      const nomeN = normText(nomeStr);
+      const nomeRaw = String(it.nome || '').trim().replace(/^[\d.\-\/]+\s+/, '').trim();
+      const igTrab = String(it.instagram || '').trim();
+      const igPess = String(it.instagramPessoal || '').trim();
+      const nomeN = normText(nomeRaw);
 
-      if (ignorarSocios) {
+      if (!ehNotas && ignorarSocios) {
         if (EXTRATO_DOCS_INTERNOS.has(cpfDig) || EXTRATO_DOCS_INTERNOS.has(cnpjDig)) return;
         if (nomeN.includes('afiacao polifio') || nomeN.includes('fernanda luceli') || nomeN.includes('ari renato') || nomeN.includes('airbnb')) return;
       }
 
-      const dataIso = (it.data && /^\d{4}-\d{2}-\d{2}$/.test(it.data)) ? it.data : todayIso();
-      let matchObj = encontrarClienteCorrespondenteDetalhado('', cpfRaw, '', true, cnpjRaw);
-      if (!matchObj && nomeStr.length >= 3) {
-        matchObj = encontrarClientePorNomeBulk(nomeStr, cpfDig, cnpjDig);
-      }
+      const nomeExibir = nomeRaw || ((igPess && igTrab) ? `${igPess} (${igTrab})` : (igTrab || igPess || 'Cliente'));
+      const dataIso = (it.data && /^\d{4}-\d{2}-\d{2}$/.test(it.data)) ? it.data : (ehNotas ? dataPadraoNotas : todayIso());
 
+      const matchObj = encontrarClienteParaLoteOs(nomeRaw, cpfRaw, cnpjRaw, igTrab, igPess);
       const cliMatch = matchObj?.cliente || null;
-      const dup = verificarDuplicataOsExtrato(dataIso, valor, nomeStr, cpfDig, cnpjDig, cliMatch);
+      const dup = verificarDuplicataOsExtrato(dataIso, valor, nomeExibir, cpfDig, cnpjDig, cliMatch);
 
-      let completaDoc = '';
+      const extrasCli = [];
       if (cliMatch) {
-        const cCpfDig = normalizarCpfCnpjChave(getClienteCpf(cliMatch));
-        const cCnpjDig = normalizarCpfCnpjChave(getClienteCnpj(cliMatch));
-        if (cpfDig && !cCpfDig) completaDoc = `CPF ${cpfRaw}`;
-        else if (cnpjDig && !cCnpjDig) completaDoc = `CNPJ ${cnpjRaw}`;
+        if (cpfDig && !normalizarCpfCnpjChave(getClienteCpf(cliMatch))) extrasCli.push(`CPF ${cpfRaw}`);
+        if (cnpjDig && !normalizarCpfCnpjChave(getClienteCnpj(cliMatch))) extrasCli.push(`CNPJ ${cnpjRaw}`);
+        if (igTrab && !String(cliMatch.instagram || '').trim()) extrasCli.push(igTrab);
+        if (igPess && !String(cliMatch.instagramPessoal || '').trim()) extrasCli.push(igPess);
       }
+
+      const pgtoStr = String(it.pagamento || '').trim();
+      const obsOs = ehNotas ? (pgtoStr ? `Pgto: ${pgtoStr}` : 'Lançada via Anotações') : 'Lançada via Extrato PIX';
+      const servicoItem = OPCOES_SERVICO.includes(it.servico) ? it.servico : servicoPadrao;
+      const qtdItem = Math.max(1, parseInt(it.qtd, 10) || 1);
 
       extratoIaItens.push({
         idx: uid() + idx,
         data: dataIso,
-        nomePix: nomeStr || 'Cliente PIX',
+        nomePix: nomeExibir,
         cpfPix: cpfRaw,
         cnpjPix: cnpjRaw,
+        igTrab,
+        igPess,
         valor,
-        servico: servicoPadrao,
-        qtd: 1,
+        servico: servicoItem,
+        qtd: qtdItem,
+        obsOs,
         cliMatch,
         matchVia: matchObj?.motivo || '',
-        completaDoc,
+        completaDoc: extrasCli.join(' • '),
         dupStatus: dup.status,
         dupMsg: dup.msg,
         checked: dup.status === 'nova'
@@ -7033,16 +7139,16 @@ ${textoColado ? `\nTEXTO COMPLEMENTAR:\n${textoColado}` : ''}`;
     });
 
     if (!extratoIaItens.length) {
-      throw new Error('Todos os itens do extrato eram saídas, sócios ou depósitos (nenhum PIX de cliente).');
+      throw new Error(ehNotas ? 'Nenhum atendimento válido encontrado nas anotações.' : 'Todos os itens do extrato eram saídas, sócios ou depósitos (nenhum PIX de cliente).');
     }
 
     renderTabelaExtratoPdf();
     document.getElementById('ext-etapa-input').style.display = 'none';
     document.getElementById('ext-etapa-revisao').style.display = 'flex';
   } catch (err) {
-    showToast(err.message || 'Erro ao analisar o extrato.', 'error');
+    showToast(err.message || 'Erro ao analisar.', 'error');
   } finally {
-    btn.disabled = false; btn.textContent = '✨ Analisar Extrato com IA';
+    btn.disabled = false; btn.textContent = ehNotas ? '✨ Ler Anotações com IA' : '✨ Analisar Extrato com IA';
   }
 }
 
@@ -7070,7 +7176,7 @@ function atualizarResumoExtratoPdf() {
   const sel = extratoIaItens.filter(x => x.checked);
   const totSel = sel.reduce((s, x) => s + x.valor, 0);
 
-  document.getElementById('ext-resumo-txt').textContent = `${sel.length} selecionada(s) (${formatMoney(totSel)}) de ${extratoIaItens.length} PIX`;
+  document.getElementById('ext-resumo-txt').textContent = `${sel.length} selecionada(s) (${formatMoney(totSel)}) de ${extratoIaItens.length} item(ns)`;
   document.getElementById('ext-resumo-sub').textContent = `${novas} nova(s) • ${dups} já lançada(s) • ${alertas} em outra data (conferir)`;
 }
 
@@ -7078,13 +7184,14 @@ function renderTabelaExtratoPdf() {
   atualizarResumoExtratoPdf();
   const tbody = document.getElementById('ext-tabela-tbody');
   if (!extratoIaItens.length) {
-    tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Nenhum PIX encontrado.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Nenhum lançamento encontrado.</td></tr>`;
     return;
   }
 
   tbody.innerHTML = extratoIaItens.map((it, idx) => {
     const rowCls = it.dupStatus === 'exata' ? 'ext-row-dup' : (it.dupStatus === 'outra_data' ? 'ext-row-warn' : '');
     const docsPix = [it.cpfPix ? `CPF: ${it.cpfPix}` : '', it.cnpjPix ? `CNPJ: ${it.cnpjPix}` : ''].filter(Boolean).join(' • ');
+    const igHtml = (it.igTrab || it.igPess) ? renderInstagramBadge(it.igTrab, it.igPess) : '';
 
     let cliHtml = '';
     if (it.cliMatch) {
@@ -7096,11 +7203,13 @@ function renderTabelaExtratoPdf() {
           <span class="badge badge-agendado" style="font-size:10px;">via ${escapeHtml(it.matchVia)}</span>
           ${it.completaDoc ? `<span class="badge badge-concluida" style="font-size:10px;">+ ${escapeHtml(it.completaDoc)}</span>` : ''}
         </div>
+        ${igHtml}
         ${docsPix ? `<div style="font-size:10.5px; color:var(--muted);">${escapeHtml(docsPix)}</div>` : ''}
       `;
     } else {
       cliHtml = `
         <div><strong>${escapeHtml(it.nomePix)}</strong> <span class="badge badge-sem-nf" style="font-size:10px;">🆕 Sem cadastro</span></div>
+        ${igHtml}
         ${docsPix ? `<div style="font-size:11px; color:var(--muted); margin-top:2px;">${escapeHtml(docsPix)}</div>` : ''}
       `;
     }
@@ -7119,6 +7228,7 @@ function renderTabelaExtratoPdf() {
           <input type="number" class="ext-qtd-inp" min="1" step="1" value="${it.qtd}" title="Quantidade" onchange="updateExtratoItemCampo(${idx},'qtd',this.value)" />
           <strong>${formatMoney(it.valor)}</strong>
         </div>
+        ${it.obsOs ? `<div style="font-size:11px; color:var(--muted); margin-top:2px;">📝 ${escapeHtml(it.obsOs)}</div>` : ''}
       </td>
       <td><span class="badge ${badgeDupCls}" style="white-space:normal;">${escapeHtml(it.dupMsg)}</span></td>
     </tr>`;
@@ -7166,8 +7276,8 @@ async function confirmarSalvarExtratoPdf() {
           cnpj: it.cnpjPix || '',
           cpfCnpj: it.cnpjPix || it.cpfPix || '',
           telefone: '',
-          instagram: '',
-          instagramPessoal: '',
+          instagram: it.igTrab || '',
+          instagramPessoal: it.igPess || '',
           endereco: '',
           cidade: '',
           estado: '',
@@ -7183,6 +7293,8 @@ async function confirmarSalvarExtratoPdf() {
       const cCnpjDig = normalizarCpfCnpjChave(cliBase.cnpj);
       if (it.cpfPix && !cCpfDig) { cliBase.cpf = it.cpfPix; mudouCli = true; }
       if (it.cnpjPix && !cCnpjDig) { cliBase.cnpj = it.cnpjPix; mudouCli = true; }
+      if (it.igTrab && !String(cliBase.instagram || '').trim()) { cliBase.instagram = it.igTrab; mudouCli = true; }
+      if (it.igPess && !String(cliBase.instagramPessoal || '').trim()) { cliBase.instagramPessoal = it.igPess; mudouCli = true; }
       if (mudouCli) {
         cliBase.cpfCnpj = cliBase.cnpj || cliBase.cpf;
         clientesSalvarMap.set(cliBase.id, cliBase);
@@ -7208,8 +7320,8 @@ async function confirmarSalvarExtratoPdf() {
         cnpj: cnpjOs,
         cpfCnpj: cnpjOs || cpfOs,
         telefone: cliFinal?.telefone || '',
-        instagram: cliFinal?.instagram || '',
-        instagramPessoal: cliFinal?.instagramPessoal || '',
+        instagram: cliFinal?.instagram || it.igTrab || '',
+        instagramPessoal: cliFinal?.instagramPessoal || it.igPess || '',
         endereco: cliFinal?.endereco || '',
         cidade: cliFinal?.cidade || '',
         estado: cliFinal?.estado || ''
@@ -7218,7 +7330,7 @@ async function confirmarSalvarExtratoPdf() {
       subtotal: it.valor,
       desconto: 0,
       total: it.valor,
-      observacoes: 'Lançada via Extrato PIX',
+      observacoes: it.obsOs || 'Lançada em Lote (IA)',
       criadoEm: baseTime + i
     };
     novasOs.push(osObj);
