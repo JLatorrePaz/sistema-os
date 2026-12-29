@@ -365,13 +365,9 @@ function pedirCpfWhatsApp(osId) {
 }
 function toggleStatusConcluida(id) {
   const o = ordens.find(i => i.id === id); if (!o) return;
-  if (o.status === 'Concluída') {
-    if (!confirm(`Voltar a ${o.numero} para "Concluída - NF não emitida"?`)) return;
-    userRef().collection('ordens').doc(id).set({ ...o, status: 'Concluída - NF não emitida' }).catch(() => showToast('Erro ao atualizar.', 'error'));
-    showToast(`Ordem ${o.numero} marcada como NF pendente.`, 'warn');
-    return;
-  }
-  abrirModalConfirmarNf(id);
+  const novoStatus = o.status === 'Concluída' ? 'Concluída - NF não emitida' : 'Concluída';
+  userRef().collection('ordens').doc(id).set({ ...o, status: novoStatus }).catch(() => showToast('Erro ao atualizar.', 'error'));
+  showToast(novoStatus === 'Concluída' ? `Ordem ${o.numero} marcada como Concluída (NF emitida)!` : `Ordem ${o.numero} voltou para NF pendente.`, novoStatus === 'Concluída' ? 'success' : 'warn');
 }
 function toggleStatusErroDoc(id) {
   const o = ordens.find(i => i.id === id); if (!o) return;
